@@ -118,7 +118,9 @@ namespace SalesManagement_SysDev
             if (screenHost.Content is SyukkoSearchView syukkoSearch) return syukkoSearch.CanLeave();
             if (screenHost.Content is ChumonView chumon) return chumon.CanLeave();
             if (screenHost.Content is ChumonSearchView chumonSearch) return chumonSearch.CanLeave();
+            if (screenHost.Content is HattyuSearchView hattyuSearch) return hattyuSearch.CanLeave();
             if (screenHost.Content is HattyuView hattyu) return hattyu.CanLeave();
+            if (screenHost.Content is WarehousingSearchView warehousingSearch) return warehousingSearch.CanLeave();
             if (screenHost.Content is WarehousingView warehousing) return warehousing.CanLeave();
             if (screenHost.Content is StockView stock) return stock.CanLeave();
             if (screenHost.Content is StockSearchView stockSearch) return stockSearch.CanLeave();
@@ -156,11 +158,15 @@ namespace SalesManagement_SysDev
             if (!CanLeaveScreen()) return;
             if (name == "発注管理")
             {
-                screenHost.Content = new HattyuView(_employee.EmId);
+                var view = new HattyuView(_employee.EmId);
+                view.SearchRequested += (_, _) => OpenHattyuSearch(view);
+                screenHost.Content = view;
             }
             else if (name == "入庫管理")
             {
-                screenHost.Content = new WarehousingView(_employee.EmId);
+                var view = new WarehousingView(_employee.EmId);
+                view.SearchRequested += (_, _) => OpenWarehousingSearch(view);
+                screenHost.Content = view;
             }
             else if (name == "在庫管理")
             {
@@ -240,6 +246,66 @@ namespace SalesManagement_SysDev
             sidebar.Visibility = Visibility.Visible;
             btnTopLogout.Visibility = Visibility.Collapsed;
             txtTitle.Text = $"販売在庫管理システム　／　{name}";
+        }
+
+        private void OpenHattyuSearch(HattyuView source)
+        {
+            if (!CanAccess("発注管理") || screenHost.Content != source) return;
+            var search = new HattyuSearchView(_employee.EmId);
+            search.BackRequested += (_, _) =>
+            {
+                if (screenHost.Content != search) return;
+                screenHost.Content = source;
+                txtTitle.Text = "販売在庫管理システム　／　発注管理";
+            };
+            search.DisplayRequested += async id =>
+            {
+                if (!CanAccess("発注管理") || screenHost.Content != search) return false;
+                bool opened = await source.OpenHattyuAsync(id);
+                if (screenHost.Content != search) return false;
+                if (!opened)
+                {
+                    if (!string.IsNullOrWhiteSpace(source.DisplayLoadError))
+                        MessageBox.Show(source.DisplayLoadError, "発注情報の読み込み",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+                screenHost.Content = source;
+                txtTitle.Text = "販売在庫管理システム　／　発注管理";
+                return true;
+            };
+            screenHost.Content = search;
+            txtTitle.Text = "販売在庫管理システム　／　発注検索";
+        }
+
+        private void OpenWarehousingSearch(WarehousingView source)
+        {
+            if (!CanAccess("入庫管理") || screenHost.Content != source) return;
+            var search = new WarehousingSearchView(_employee.EmId);
+            search.BackRequested += (_, _) =>
+            {
+                if (screenHost.Content != search) return;
+                screenHost.Content = source;
+                txtTitle.Text = "販売在庫管理システム　／　入庫管理";
+            };
+            search.DisplayRequested += async id =>
+            {
+                if (!CanAccess("入庫管理") || screenHost.Content != search) return false;
+                bool opened = await source.OpenWarehousingAsync(id);
+                if (screenHost.Content != search) return false;
+                if (!opened)
+                {
+                    if (!string.IsNullOrWhiteSpace(source.DisplayLoadError))
+                        MessageBox.Show(source.DisplayLoadError, "入庫情報の読み込み",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+                screenHost.Content = source;
+                txtTitle.Text = "販売在庫管理システム　／　入庫管理";
+                return true;
+            };
+            screenHost.Content = search;
+            txtTitle.Text = "販売在庫管理システム　／　入庫検索";
         }
 
         private void OpenEmployeeSearch(EmployeeView source)
@@ -585,7 +651,9 @@ namespace SalesManagement_SysDev
                 (screenHost.Content is SyukkoSearchView syukkoSearch && syukkoSearch.IsBusy) ||
                 (screenHost.Content is ChumonView chumon && chumon.IsBusy) ||
                 (screenHost.Content is ChumonSearchView chumonSearch && chumonSearch.IsBusy) ||
+                (screenHost.Content is HattyuSearchView hattyuSearch && hattyuSearch.IsBusy) ||
                 (screenHost.Content is HattyuView hattyu && hattyu.IsBusy) ||
+                (screenHost.Content is WarehousingSearchView warehousingSearch && warehousingSearch.IsBusy) ||
                 (screenHost.Content is WarehousingView warehousing && warehousing.IsBusy) ||
                 (screenHost.Content is StockView stock && stock.IsBusy) ||
                 (screenHost.Content is StockSearchView stockSearch && stockSearch.IsBusy) ||

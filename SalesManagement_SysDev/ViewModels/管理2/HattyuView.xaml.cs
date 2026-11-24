@@ -19,7 +19,11 @@ namespace SalesManagement_SysDev
         private bool _initialized, _loading, _restoring;
         private string _baseline = "";
         private HattyuDisplayRow? _selected;
+        private ILookup<int, HattyuDisplayRow> _documentLines =
+            Array.Empty<HattyuDisplayRow>().ToLookup(row => row.HaID);
         public bool IsBusy { get; private set; }
+        public event EventHandler? SearchRequested;
+        public string DisplayLoadError { get; private set; } = "";
         public HattyuView() : this(0) { }
         public HattyuView(int loginEmployeeId)
         {
@@ -34,24 +38,25 @@ namespace SalesManagement_SysDev
                 input.TextChanged += (_, _) => UpdateButtons();
             foreach (var choice in new ComboBox[] { cmbMaker, cmbEmployee, cmbState })
                 choice.SelectionChanged += (_, _) => UpdateButtons();
-            foreach (var picker in new DatePicker[] { dpFrom, dpTo })
-            {
-                picker.SelectedDateChanged += (_, _) => UpdateButtons();
-                picker.AddHandler(TextBoxBase.TextChangedEvent,
-                    new TextChangedEventHandler((_, _) => UpdateButtons()));
-            }
+            dpFrom.SelectedDateChanged += (_, _) => UpdateButtons();
+            dpFrom.AddHandler(TextBoxBase.TextChangedEvent,
+                new TextChangedEventHandler((_, _) => UpdateButtons()));
         }
 
         private void UpdateButtons()
         {
             if (_loading || _restoring) return;
             bool idle = !IsBusy;
-            // Keep read actions available after a failed initial load so the user can retry.
+          
             btnList.IsEnabled = idle;
             btnSearch.IsEnabled = idle;
             btnClear.IsEnabled = idle;
             btnDelete.IsEnabled = false;
-            btnHide.IsEnabled = false; // Non-display rules will be aligned separately.
+            btnHide.IsEnabled = false;
+            cmbMaker.IsEnabled = cmbEmployee.IsEnabled = dpFrom.IsEnabled = _selected == null;
+            cmbState.IsEnabled = false;
+            inputProduct.Visibility = inputQuantity.Visibility =
+                string.IsNullOrEmpty(txtId.Text) ? Visibility.Visible : Visibility.Collapsed;
             btnConfirm.IsEnabled = _initialized && idle && _selected != null &&
                 ReferenceEquals(gridData.SelectedItem, _selected) &&
                 txtId.Text.Trim() == _selected.HaID.ToString() && _selected.RawState == 0;
@@ -63,7 +68,7 @@ namespace SalesManagement_SysDev
             if (_selected != null || !string.IsNullOrWhiteSpace(txtId.Text) ||
                 cmbMaker.SelectedValue is not int || cmbEmployee.SelectedValue is not int ||
                 (cmbState.SelectedItem as ReceivingState)?.Value != 0 ||
-                !string.IsNullOrWhiteSpace(dpTo.Text) || !string.IsNullOrWhiteSpace(txtReason.Text)) return false;
+                !string.IsNullOrWhiteSpace(txtReason.Text)) return false;
             try
             {
                 ReceivingFilter.Number(txtProductId.Text, "商品ID");
@@ -96,7 +101,11 @@ namespace SalesManagement_SysDev
         private async void View_Loaded(object sender, RoutedEventArgs e)
         {
             if (_initialized || DesignerProperties.GetIsInDesignMode(this)) return;
-            await RunAsync(EnsureInitializedAsync);
+            await RunAsync(async () =>
+            {
+                await EnsureInitializedAsync();
+                await LoadRowsAsync(new ReceivingFilter(), reportEmpty: false);
+            });
         }
         private async Task EnsureInitializedAsync()
         {
@@ -114,15 +123,12 @@ namespace SalesManagement_SysDev
                     new ReceivingState { Value = null, Name = "すべて" },
                     new ReceivingState { Value = -1, Name = "未設定（旧データ）" }
                 };
-                // 初回は担当者・期間・処理状態で絞らず、非表示以外を表示する。
-                ResetInputs(true);
-                cmbState.SelectedIndex = 2; // すべて
+                ResetInputs();
             }
             finally { _loading = false; UpdateButtons(); }
-            await LoadRowsAsync(ReadFilter());
             _initialized = true; _baseline = FormStamp();
         }
-        private static DateTime? ReadDate(DatePicker picker, string label)
+        internal static DateTime? ReadDate(DatePicker picker, string label)
         {
             if (string.IsNullOrWhiteSpace(picker.Text)) return null;
             if (!picker.SelectedDate.HasValue || !DateTime.TryParse(picker.Text, picker.Language.GetSpecificCulture(), DateTimeStyles.None, out DateTime parsed)
@@ -130,37 +136,25 @@ namespace SalesManagement_SysDev
                 throw new InvalidOperationException(label + "を正しい日付で入力してください。");
             return picker.SelectedDate.Value.Date;
         }
-        private ReceivingFilter ReadFilter()
-        {
-            var f = new ReceivingFilter
-            {
-                IdPrefix = txtId.Text.Trim(), ProductIdPrefix = txtProductId.Text.Trim(),
-                MakerId = cmbMaker.SelectedValue as int?, EmployeeId = cmbEmployee.SelectedValue as int?,
-                Quantity = string.IsNullOrWhiteSpace(txtQuantity.Text) ? null : ReceivingFilter.Number(txtQuantity.Text, "検索数量", true),
-                State = (cmbState.SelectedItem as ReceivingState)?.Value,
-                From = ReadDate(dpFrom, "開始日"), To = ReadDate(dpTo, "終了日")
-            };
-            f.Validate(); return f;
-        }
         private string FormStamp() => JsonSerializer.Serialize(new
         {
             Id = txtId.Text, Product = txtProductId.Text, Quantity = txtQuantity.Text, Reason = txtReason.Text,
             Maker = cmbMaker.SelectedValue, Employee = cmbEmployee.SelectedValue, State = (cmbState.SelectedItem as ReceivingState)?.Value,
-            From = dpFrom.Text, To = dpTo.Text
+            From = dpFrom.Text
         });
-        private void ResetInputs(bool forList)
+        private void ResetInputs()
         {
             _loading = true;
             try
             {
-                _selected = null; _restoring = true;
+                _selected = null; gridDetails.ItemsSource = null; _restoring = true;
                 try { gridData.SelectedItem = null; } finally { _restoring = false; }
                 txtId.Clear(); txtProductId.Clear(); txtQuantity.Clear(); txtReason.Clear();
                 cmbMaker.SelectedIndex = -1;
-                cmbEmployee.SelectedValue = forList ? (int?)null : _loginId;
+                cmbEmployee.SelectedValue = _loginId;
                 cmbState.SelectedIndex = 0;
-                dpFrom.SelectedDate = forList ? (DateTime?)null : DateTime.Today;
-                dpTo.SelectedDate = null; _baseline = FormStamp();
+                dpFrom.SelectedDate = DateTime.Today;
+                _baseline = FormStamp();
             }
             finally { _loading = false; UpdateButtons(); }
         }
@@ -168,36 +162,98 @@ namespace SalesManagement_SysDev
         {
             var rows = await GetHattyusAsync(_loginId, filter);
             _loading = true;
-            try { _selected = null; gridData.ItemsSource = rows; gridData.ToolTip = $"表示件数：{rows.Count}明細"; }
+            try
+            {
+                _selected = null;
+                gridDetails.ItemsSource = null;
+                gridData.SelectedItem = null;
+                ShowDocuments(rows);
+            }
             finally { _loading = false; UpdateButtons(); }
             _baseline = FormStamp();
             if (rows.Count == 0 && reportEmpty)
                 MessageBox.Show(await EmptyResultMessageAsync(_loginId), "表示データの確認",
                     MessageBoxButton.OK, MessageBoxImage.Information);
         }
+        private void ShowDocuments(IEnumerable<HattyuDisplayRow> rows)
+        {
+            _documentLines = rows.ToLookup(row => row.HaID);
+            var documents = _documentLines.Select(lines => lines.First()).ToList();
+            gridData.ItemsSource = documents;
+            txtResultCount.Text = $"表示件数：{documents.Count} 件";
+        }
+
         private async void List_Click(object sender, RoutedEventArgs e)
         {
             if (!CanLeave()) return;
-            await RunAsync(async () => { await EnsureInitializedAsync(); ResetInputs(true); await LoadRowsAsync(new ReceivingFilter { State = 0 }); });
+            await RunAsync(async () => { await EnsureInitializedAsync(); ResetInputs(); await LoadRowsAsync(new ReceivingFilter { State = 0 }); });
         }
-        private async void Search_Click(object sender, RoutedEventArgs e)
+        private void Search_Click(object sender, RoutedEventArgs e)
         {
             if (!CanLeave()) return;
-            await RunAsync(async () => { await EnsureInitializedAsync(); await LoadRowsAsync(ReadFilter()); });
+            if (_baseline != FormStamp()) ResetInputs();
+            SearchRequested?.Invoke(this, EventArgs.Empty);
         }
+
+        public async Task<bool> OpenHattyuAsync(int id)
+        {
+            if (IsBusy) return false;
+            DisplayLoadError = "";
+            IsBusy = true;
+            mainPanel.IsEnabled = false;
+            try
+            {
+                await EnsureInitializedAsync();
+                var rows = await GetHattyusAsync(_loginId, new ReceivingFilter { ExactId = id });
+                if (rows.Count == 0)
+                {
+                    DisplayLoadError = "発注伝票が見つかりません。最新の一覧を表示して選び直してください。";
+                    return false;
+                }
+
+                _loading = true;
+                try
+                {
+                    ShowDocuments(rows);
+                    gridData.SelectedItem = rows[0];
+                    ShowSelectedRow(rows[0]);
+                }
+                finally { _loading = false; }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+                DisplayLoadError = ErrorMessage(ex);
+                return false;
+            }
+            finally
+            {
+                IsBusy = false;
+                mainPanel.IsEnabled = true;
+                UpdateButtons();
+            }
+        }
+
         private void Clear_Click(object sender, RoutedEventArgs e)
-        { if (CanLeave()) ResetInputs(false); }
+        { if (CanLeave()) ResetInputs(); }
         private void Data_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading || _restoring || IsBusy) return;
             if (gridData.SelectedItem is not HattyuDisplayRow row)
-            { _selected = null; UpdateButtons(); return; }
+            { _selected = null; gridDetails.ItemsSource = null; UpdateButtons(); return; }
             if (ReferenceEquals(row, _selected)) return;
             if (!CanLeave())
             {
                 _restoring = true; try { gridData.SelectedItem = _selected; } finally { _restoring = false; }
                 return;
             }
+            ShowSelectedRow(row);
+        }
+
+        private void ShowSelectedRow(HattyuDisplayRow row)
+        {
+            bool wasLoading = _loading;
             _loading = true;
             try
             {
@@ -205,10 +261,11 @@ namespace SalesManagement_SysDev
                 txtProductId.Text = row.PrID; txtQuantity.Text = row.HaQuantity.ToString();
                 cmbMaker.SelectedValue = row.MakerId; cmbEmployee.SelectedValue = row.EmployeeId;
                 cmbState.SelectedValue = row.RawState ?? -1;
-                dpFrom.SelectedDate = row.HaDate; dpTo.SelectedDate = null; txtReason.Clear();
+                dpFrom.SelectedDate = row.HaDate; txtReason.Clear();
+                gridDetails.ItemsSource = _documentLines[row.HaID].Where(item => !string.IsNullOrEmpty(item.PrID)).ToList();
                 _baseline = FormStamp();
             }
-            finally { _loading = false; UpdateButtons(); }
+            finally { _loading = wasLoading; UpdateButtons(); }
         }
         private HattyuDisplayRow RequireSelected()
         {
@@ -219,11 +276,12 @@ namespace SalesManagement_SysDev
         }
         private async Task AfterWriteAsync(string message)
         {
-            ResetInputs(true);
+            ResetInputs();
             try { await LoadRowsAsync(new ReceivingFilter { State = 0 }, reportEmpty: false); }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine(ex); gridData.ItemsSource = null;
+                System.Diagnostics.Debug.WriteLine(ex);
+                ShowDocuments(Array.Empty<HattyuDisplayRow>());
                 message += "\n保存は完了しましたが一覧の再取得に失敗しました。一覧表示を押してください。";
             }
             MessageBox.Show(message, "完了", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -245,7 +303,7 @@ namespace SalesManagement_SysDev
             {
                 var row = RequireSelected();
                 if (row.RawState != 0) throw new InvalidOperationException("状態0の未処理伝票を選択してください。");
-                if (!Ask($"発注ID：{row.HaID} の商品は物流倉庫に入庫しましたか？\nこの発注の全明細から入庫伝票を作成します。\n在庫数は入庫画面で棚入確定するまで増えません。\n入力中の発注情報の変更は保存しません。", "発注確定")) return;
+                if (!Ask($"発注ID：{row.HaID} の商品は物流倉庫に入庫しましたか？\nこの発注の全明細から入庫伝票を作成します。\n在庫数は入庫画面で棚入確定するまで増えません。", "発注確定")) return;
                 int waId = await ConfirmHattyuAsync(_loginId, row.HaID, row.Stamp);
                 await AfterWriteAsync($"発注を確定しました。入庫ID：{waId} を作成しました。入庫管理で棚入確定してください。");
             });
@@ -263,8 +321,7 @@ namespace SalesManagement_SysDev
                 int employee = cmbEmployee.SelectedValue as int? ?? throw new InvalidOperationException("担当者を選択してください。");
                 int product = ReceivingFilter.Number(txtProductId.Text, "商品ID");
                 int quantity = ReceivingFilter.Number(txtQuantity.Text, "数量");
-                DateTime date = ReadDate(dpFrom, "発注日") ?? throw new InvalidOperationException("期間の左側に発注日を指定してください。");
-                if (!string.IsNullOrWhiteSpace(dpTo.Text)) throw new InvalidOperationException("登録時は期間の右側を空欄にしてください。");
+                DateTime date = ReadDate(dpFrom, "発注日") ?? throw new InvalidOperationException("発注日を指定してください。");
                 if (!string.IsNullOrWhiteSpace(txtReason.Text)) throw new InvalidOperationException("登録時は非表示理由を空欄にしてください。");
                 if ((cmbState.SelectedItem as ReceivingState)?.Value != 0) throw new InvalidOperationException("新規登録は状態「未入庫」で行ってください。");
                 if (!Ask($"メーカID：{maker}、商品ID：{product}、数量：{quantity}\nこの内容で新規発注を登録しますか？\n在庫数は変更しません。", "発注登録")) return;
@@ -280,13 +337,13 @@ namespace SalesManagement_SysDev
             {
                 using var db = new SalesManagementContext();
                 var connection = db.Database.GetDbConnection();
-                // 接続文字列全体やパスワードは表示しない。
+              
                 return $"接続先：{connection.DataSource}\nデータベース：{connection.Database}";
             }
             catch { return "接続先情報を取得できませんでした。"; }
         }
 
-        private static string ErrorMessage(Exception error)
+        internal static string ErrorMessage(Exception error)
         {
             if (error is InvalidOperationException && error.InnerException == null)
                 return error.Message + "\n\n" + ConnectionLabel();
@@ -332,13 +389,13 @@ namespace SalesManagement_SysDev
         public static async Task<ReceivingLookups> GetLookupsAsync(int loginId)
         {
             using var db = new SalesManagementContext(); await CheckPermissionAsync(db, loginId);
-            // Keep historical hidden master names searchable; validate active records again on registration.
+          
             return new ReceivingLookups
             {
                 Makers = await db.MMakers.AsNoTracking().OrderBy(x => x.MaId)
-                    .Select(x => new ReceivingChoice { Id = x.MaId, Name = x.MaId + "：" + x.MaName + (x.MaFlag == 0 ? "" : "（非表示）") }).ToListAsync(),
+                    .Select(x => new ReceivingChoice { Id = x.MaId, Name = x.MaName + (x.MaFlag == 0 ? "" : "（非表示）") }).ToListAsync(),
                 Employees = await db.MEmployees.AsNoTracking().OrderBy(x => x.EmId)
-                    .Select(x => new ReceivingChoice { Id = x.EmId, Name = x.EmId + "：" + x.EmName + (x.EmFlag == 0 ? "" : "（非表示）") }).ToListAsync()
+                    .Select(x => new ReceivingChoice { Id = x.EmId, Name = x.EmName + (x.EmFlag == 0 ? "" : "（非表示）") }).ToListAsync()
             };
         }
 
@@ -359,6 +416,7 @@ namespace SalesManagement_SysDev
         {
             filter.Validate(); using var db = new SalesManagementContext(); await CheckPermissionAsync(db, loginId);
             var q = db.THattyus.AsNoTracking().Where(x => x.HaFlag == 0);
+            if (filter.ExactId.HasValue) q = q.Where(x => x.HaId == filter.ExactId.Value);
             if (filter.IdPrefix != "") q = q.Where(x => x.HaId.ToString().StartsWith(filter.IdPrefix));
             if (filter.ProductIdPrefix != "") q = q.Where(x => x.THattyuDetails.Any(d => d.PrId.ToString().StartsWith(filter.ProductIdPrefix)));
             if (filter.Quantity.HasValue) q = q.Where(x => x.THattyuDetails.Any(d => d.HaQuantity == filter.Quantity.Value));
@@ -367,8 +425,12 @@ namespace SalesManagement_SysDev
             if (filter.State == -1) q = q.Where(x => x.WaWarehouseFlag == null);
             else if (filter.State.HasValue) q = q.Where(x => x.WaWarehouseFlag == filter.State.Value);
             if (filter.From.HasValue) q = q.Where(x => x.HaDate >= filter.From.Value.Date);
-            if (filter.To.HasValue) q = q.Where(x => x.HaDate <= filter.To.Value.Date);
-            // 明細は全件保持する。名称取得の必須ナビゲーションJOINで伝票を落とさない。
+            if (filter.To is DateTime lastDay && lastDay.Date < DateTime.MaxValue.Date)
+            {
+                DateTime nextDay = lastDay.Date.AddDays(1);
+                q = q.Where(x => x.HaDate < nextDay);
+            }
+            
             var headers = await q.Include(x => x.THattyuDetails)
                 .AsSingleQuery().OrderByDescending(x => x.HaId).ToListAsync();
             var makers = await db.MMakers.AsNoTracking().Where(m => q.Any(h => h.MaId == m.MaId))
@@ -390,7 +452,7 @@ namespace SalesManagement_SysDev
                     {
                         HaID = h.HaId, MakerId = h.MaId, EmployeeId = h.EmId, Maker = makers.TryGetValue(h.MaId, out var makerName) ? makerName : $"（メーカ未登録：{h.MaId}）",
                         PrID = line?.PrId.ToString() ?? "", ProductName = line == null ? "（明細なし）" : products.TryGetValue(line.PrId, out var productName) ? productName : $"（商品未登録：{line.PrId}）", HaQuantity = line?.HaQuantity ?? 0,
-                        HaDate = h.HaDate, EmID = h.EmId + "：" + (employees.TryGetValue(h.EmId, out var employeeName) ? employeeName : "（社員未登録）"), RawState = h.WaWarehouseFlag,
+                        HaDate = h.HaDate, EmID = (employees.TryGetValue(h.EmId, out var employeeName) ? employeeName : "（社員未登録）"), RawState = h.WaWarehouseFlag,
                         HaFlag = h.HaFlag, Status = h.HaHidden ?? "", Stamp = stamp
                     });
                 }
@@ -442,18 +504,15 @@ namespace SalesManagement_SysDev
                 throw new InvalidOperationException("未入庫（状態0）の発注だけ確定できます。既存の入庫がある発注は再確定できません。");
             if (h.THattyuDetails.Count == 0 || h.THattyuDetails.Any(x => x.HaQuantity <= 0))
                 throw new InvalidOperationException("発注明細の数量を確認してください。");
-            var w = new TWarehousing { HaId = h.HaId, EmId = null, WaDate = DateTime.Today, WaFlag = 0, WaShelfFlag = 0 };
+            var w = new TWarehousing { HaId = h.HaId, EmId = loginId, WaDate = DateTime.Today, WaFlag = 0, WaShelfFlag = 0 };
             foreach (var line in h.THattyuDetails)
                 w.TWarehousingDetails.Add(new TWarehousingDetail { PrId = line.PrId, WaQuantity = line.HaQuantity });
             db.TWarehousings.Add(w); h.WaWarehouseFlag = 1;
-            // Do not touch stock here: shelf confirmation owns the stock increase.
+           
             await db.SaveChangesAsync(); await tx.CommitAsync(); return w.WaId;
         }
 
-        #endregion
-
-        #region Local row and filter types (no separate Models/Data file)
-
+       
         public sealed class ReceivingChoice
         {
             public int Id { get; set; }
@@ -476,6 +535,7 @@ namespace SalesManagement_SysDev
 
         public sealed class ReceivingFilter
         {
+            public int? ExactId { get; set; }
             public string IdPrefix { get; set; } = "";
             public string HattyuIdPrefix { get; set; } = "";
             public string ProductIdPrefix { get; set; } = "";
