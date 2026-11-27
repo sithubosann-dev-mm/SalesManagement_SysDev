@@ -17,6 +17,7 @@ namespace SalesManagement_SysDev
         private PendingOperation _pending;
         private string _pendingStamp = "";
         private readonly int _loginEmployeeId;
+        private readonly HashSet<int> _registeredProductIds = new();
         private bool _initialized;
         private bool _suppressSelection;
         private int? _editingId;
@@ -45,7 +46,8 @@ namespace SalesManagement_SysDev
         {
             InitializeComponent();
             _loginEmployeeId = loginEmployeeId;
-            btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled = false;
+            btnRegister.IsEnabled = btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled = false;
+            btnClear.IsEnabled = btnConfirm.IsEnabled = false;
             mainPanel.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => CheckPendingInput()));
             cmbMaker.SelectionChanged += (_, _) => CheckPendingInput();
             cmbMajor.SelectionChanged += (_, _) => CheckPendingInput();
@@ -191,14 +193,17 @@ namespace SalesManagement_SysDev
             cmbMaker.SelectedIndex = cmbMajor.SelectedIndex = cmbSmall.SelectedIndex = -1;
             dpRelease.SelectedDate = DateTime.Today;
             txtMode.Text = "新規商品を登録できます。";
-            btnRegister.IsEnabled = true;
+            btnRegister.IsEnabled = btnClear.IsEnabled = _initialized;
             btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled = false;
             _baseline = FormStamp();
         }
 
         private async Task LoadRowsAsync(SalesManagementContext db)
         {
-            gridProducts.ItemsSource = await Rows(db).ToListAsync();
+            var ids = _registeredProductIds.ToArray();
+            gridProducts.ItemsSource = ids.Length == 0
+                ? new List<ProductRow>()
+                : await Rows(db).Where(x => ids.Contains(x.Id)).ToListAsync();
             txtMessage.Text = $"{gridProducts.Items.Count}件を表示しています。";
         }
 
@@ -270,11 +275,9 @@ namespace SalesManagement_SysDev
                 using var db = new SalesManagementContext();
                 await CheckPermissionAsync(db, _loginEmployeeId);
                 await InitializeAsync(db);
-                await LoadRowsAsync(db);
-                var row = gridProducts.Items.OfType<ProductRow>().SingleOrDefault(x => x.Id == productId)
-                    ?? throw new InvalidOperationException("商品が見つかりません。非表示にされた可能性があります。");
                 await LoadForEditAsync(db, productId);
-                gridProducts.SelectedItem = row;
+                gridProducts.SelectedItem = gridProducts.Items.OfType<ProductRow>()
+                    .SingleOrDefault(x => x.Id == productId);
                 opened = true;
             });
             if (!opened)
@@ -351,7 +354,7 @@ namespace SalesManagement_SysDev
                     product = await db.MProducts.SingleOrDefaultAsync(x => x.PrId == _editingId!.Value && x.PrFlag == 0)
                         ?? throw new InvalidOperationException("更新する商品が見つかりません。");
                     if (EntityStamp(product) != _entityStamp)
-                        throw new InvalidOperationException("別の操作で商品が変更されました。一覧表示から選択し直してください。");
+                        throw new InvalidOperationException("別の操作で商品が変更されました。検索画面から選択し直してください。");
                     product.PrName = input.PrName; product.MaId = input.MaId; product.ScId = input.ScId;
                     product.Price = input.Price; product.PrJcode = input.PrJcode; product.PrSafetyStock = input.PrSafetyStock;
                     product.PrModelNumber = input.PrModelNumber; product.PrColor = input.PrColor;
@@ -366,6 +369,9 @@ namespace SalesManagement_SysDev
                 }
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
+                if (!update)
+                    _registeredProductIds.Add(product.PrId);
+
                 await AfterSaveAsync(db, $"商品ID：{product.PrId} を{operation}しました。" + (update ? "" : "在庫数0で在庫を作成しました。"));
             });
         }
@@ -378,7 +384,7 @@ namespace SalesManagement_SysDev
             {
                 System.Diagnostics.Debug.WriteLine(ex);
                 gridProducts.ItemsSource = null;
-                txtMessage.Text = message + " 一覧の再取得に失敗しました。一覧表示を押してください。";
+                txtMessage.Text = message + " 一覧の再取得に失敗しました。検索画面で結果を確認してください。";
             }
         }
 
@@ -466,11 +472,12 @@ namespace SalesManagement_SysDev
                 var product = await db.MProducts.SingleOrDefaultAsync(x => x.PrId == id && x.PrFlag == 0)
                     ?? throw new InvalidOperationException("非表示にする商品が見つかりません。");
                 if (EntityStamp(product) != _entityStamp)
-                    throw new InvalidOperationException("商品が変更されました。一覧表示から選択し直してください。");
+                    throw new InvalidOperationException("商品が変更されました。検索画面から選択し直してください。");
                 product.PrFlag = 2;
                 product.PrHidden = reason;
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
+                _registeredProductIds.Remove(id);
                 await AfterSaveAsync(db, $"商品ID：{id} を非表示にしました。在庫数は変更していません。");
             });
         }
@@ -489,7 +496,7 @@ namespace SalesManagement_SysDev
                 var product = await db.MProducts.SingleOrDefaultAsync(x => x.PrId == id && x.PrFlag == 0)
                     ?? throw new InvalidOperationException("削除する商品が見つかりません。");
                 if (EntityStamp(product) != _entityStamp)
-                    throw new InvalidOperationException("商品が変更されました。一覧表示から選択し直してください。");
+                    throw new InvalidOperationException("商品が変更されました。検索画面から選択し直してください。");
                 bool used = await db.TOrderDetails.AnyAsync(x => x.PrId == id)
                     || await db.TChumonDetails.AnyAsync(x => x.PrId == id)
                     || await db.TArrivalDetails.AnyAsync(x => x.PrId == id)
@@ -506,6 +513,7 @@ namespace SalesManagement_SysDev
                 db.MProducts.Remove(product);
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
+                _registeredProductIds.Remove(id);
                 await AfterSaveAsync(db, $"商品ID：{id} を削除しました。");
             });
         }
@@ -514,18 +522,6 @@ namespace SalesManagement_SysDev
         {
             if (!CanLeave()) return;
             ClearSelection(); ResetForm(); txtMessage.Text = "新規登録フォームに戻しました。";
-        }
-
-        private async void List_Click(object sender, RoutedEventArgs e)
-        {
-            if (!CanLeave()) return;
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                await CheckPermissionAsync(db, _loginEmployeeId);
-                await InitializeAsync(db);
-                ClearSelection(); ResetForm(); await LoadRowsAsync(db);
-            });
         }
 
         private void OpenSearch_Click(object sender, RoutedEventArgs e)

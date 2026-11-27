@@ -1,4 +1,8 @@
-﻿using System.Windows;
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.EntityFrameworkCore;
@@ -54,14 +58,8 @@ namespace SalesManagement_SysDev
 
         private async void View_Loaded(object sender, RoutedEventArgs e)
         {
-            if (_initialized) return;
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                await ProductView.CheckPermissionAsync(db, _loginEmployeeId);
-                await InitializeAsync(db);
-                await LoadRowsAsync(db);
-            });
+            if (!_initialized)
+                await SearchAsync(true);
         }
 
         private void Major_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -72,42 +70,62 @@ namespace SalesManagement_SysDev
                 ? _small.Where(x => x.McId == major).ToList() : _small;
         }
 
-        private async Task LoadRowsAsync(SalesManagementContext db, string prefix = "", string name = "",
-            int? maker = null, int? major = null, int? small = null)
-        {
-            gridProducts.ItemsSource = await ProductView.Rows(db, prefix, name, maker, major, small).ToListAsync();
-            txtMessage.Text = $"{gridProducts.Items.Count}件が見つかりました。行を選択して編集できます。";
-        }
-
-        private async void Search_Click(object sender, RoutedEventArgs e)
+        private async Task SearchAsync(bool all)
         {
             await RunAsync(async () =>
             {
+                using var db = new SalesManagementContext();
+                await ProductView.CheckPermissionAsync(db, _loginEmployeeId);
+                await InitializeAsync(db);
+
+                if (all)
+                {
+                    txtSearchId.Clear();
+                    txtSearchName.Clear();
+                    cmbMaker.SelectedIndex = cmbMajor.SelectedIndex = cmbSmall.SelectedIndex = -1;
+                }
+
                 string prefix = txtSearchId.Text.Trim();
                 if (prefix.Any(c => c < '0' || c > '9'))
                     throw new InvalidOperationException("商品IDは半角数字で入力してください。");
-                string name = txtSearchName.Text.Trim();
-                int? maker = cmbMaker.SelectedValue is int ma ? ma : null;
-                int? major = cmbMajor.SelectedValue is int mc ? mc : null;
-                int? small = cmbSmall.SelectedValue is int sc ? sc : null;
-                using var db = new SalesManagementContext();
-                await ProductView.CheckPermissionAsync(db, _loginEmployeeId);
-                await InitializeAsync(db);
-                await LoadRowsAsync(db, prefix, name, maker, major, small);
+
+                var rows = await ProductView.Rows(db, prefix, txtSearchName.Text.Trim(),
+                    cmbMaker.SelectedValue as int?, cmbMajor.SelectedValue as int?,
+                    cmbSmall.SelectedValue as int?).ToListAsync();
+
+                gridProducts.ItemsSource = rows;
+                gridProducts.SelectedIndex = rows.Count > 0 ? 0 : -1;
+                txtMessage.Text = rows.Count == 0
+                    ? "該当する商品が見つかりませんでした。"
+                    : $"{rows.Count}件が見つかりました。「選択した商品を編集」を押すと商品管理で開きます。";
+
+                if (rows.Count > 0)
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                        new Action(FocusSelectedProduct));
             });
         }
 
-        private async void List_Click(object sender, RoutedEventArgs e)
+        private async void Search_Click(object sender, RoutedEventArgs e) => await SearchAsync(false);
+        private async void List_Click(object sender, RoutedEventArgs e) => await SearchAsync(true);
+
+        private void FocusSelectedProduct()
         {
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                await ProductView.CheckPermissionAsync(db, _loginEmployeeId);
-                await InitializeAsync(db);
-                txtSearchId.Clear(); txtSearchName.Clear();
-                cmbMaker.SelectedIndex = cmbMajor.SelectedIndex = cmbSmall.SelectedIndex = -1;
-                await LoadRowsAsync(db);
-            });
+            if (!IsLoaded || IsBusy ||
+                gridProducts.SelectedItem is not ProductView.ProductRow row ||
+                gridProducts.Columns.Count == 0)
+                return;
+
+            var column = gridProducts.Columns[0];
+            gridProducts.ScrollIntoView(row, column);
+            gridProducts.UpdateLayout();
+            gridProducts.CurrentCell = new DataGridCellInfo(row, column);
+
+            DependencyObject? element = column.GetCellContent(row);
+            while (element != null && element is not DataGridCell)
+                element = System.Windows.Media.VisualTreeHelper.GetParent(element);
+
+            if (element is DataGridCell cell)
+                Keyboard.Focus(cell);
         }
 
         private async Task EditSelectedAsync()
@@ -126,15 +144,6 @@ namespace SalesManagement_SysDev
         }
 
         private async void Edit_Click(object sender, RoutedEventArgs e) => await EditSelectedAsync();
-
-        private async void Products_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            var origin = e.OriginalSource as DependencyObject;
-            var row = origin == null ? null : ItemsControl.ContainerFromElement(gridProducts, origin) as DataGridRow;
-            if (row == null) return;
-            gridProducts.SelectedItem = row.Item;
-            await EditSelectedAsync();
-        }
 
         private void Back_Click(object sender, RoutedEventArgs e)
         {

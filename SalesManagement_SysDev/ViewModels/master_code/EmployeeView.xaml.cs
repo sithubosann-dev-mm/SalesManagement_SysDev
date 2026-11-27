@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -10,13 +11,14 @@ namespace SalesManagement_SysDev
     public partial class EmployeeView : UserControl
     {
         private readonly int _loginEmployeeId;
+        private readonly HashSet<int> _registeredEmployeeIds = new();
 
         private int? _selectedId;
         private bool _initialized;
         private bool _dirty;
         private PendingAction _pending;
 
-        private enum PendingAction { None, Register, Update, Hide, Delete, Clear }
+        private enum PendingAction { None, Register, Update, Hide, Delete }
 
         public bool IsBusy { get; private set; }
 
@@ -52,6 +54,7 @@ namespace SalesManagement_SysDev
             cmbPosition.SelectionChanged += (_, _) => MarkDirty();
 
             dpHireDate.SelectedDateChanged += (_, _) => MarkDirty();
+            RefreshButtons();
         }
 
         private void MarkDirty()
@@ -59,6 +62,11 @@ namespace SalesManagement_SysDev
             if (_initialized && !IsBusy)
             {
                 _dirty = true;
+                if (_pending != PendingAction.None)
+                {
+                    CancelPending();
+                    txtPending.Text = "入力が変更されました。操作を選び直してください。";
+                }
             }
         }
 
@@ -110,8 +118,8 @@ namespace SalesManagement_SysDev
 
             IsBusy = true;
 
-            formPanel.IsEnabled = false;
-            gridEmployees.IsEnabled = false;
+            mainPanel.IsEnabled = false;
+            RefreshButtons();
 
             txtMessage.Text = "処理中です…";
 
@@ -139,8 +147,8 @@ namespace SalesManagement_SysDev
             {
                 IsBusy = false;
 
-                formPanel.IsEnabled = _initialized;
-                gridEmployees.IsEnabled = _initialized;
+                mainPanel.IsEnabled = true;
+                RefreshButtons();
             }
         }
 
@@ -183,14 +191,21 @@ namespace SalesManagement_SysDev
                 ResetForm();
                 await LoadRowsAsync(db);
 
-                var row = gridEmployees.Items.Cast<EmployeeRow>()
+                var listedRow = gridEmployees.Items.Cast<EmployeeRow>()
                     .FirstOrDefault(x => x.Id == employeeId);
-                if (row == null)
-                    throw new InvalidOperationException("対象社員が見つかりません。検索し直してください。");
+                var row = listedRow ?? await QueryActiveEmployees(db)
+                    .SingleOrDefaultAsync(x => x.Id == employeeId)
+                    ?? throw new InvalidOperationException("対象社員が見つかりません。検索し直してください。");
 
-                // 通常の一覧選択と同じ処理で、ID固定・パスワード空欄にする
-                gridEmployees.SelectedItem = row;
-                gridEmployees.ScrollIntoView(row);
+                if (listedRow != null)
+                {
+                    gridEmployees.SelectedItem = listedRow;
+                    gridEmployees.ScrollIntoView(listedRow);
+                }
+                else
+                {
+                    ShowEmployee(row);
+                }
                 txtMessage.Text = $"社員ID：{row.Id} を編集できます。変更後に更新 → 確定を押してください。";
                 opened = true;
             });
@@ -199,15 +214,9 @@ namespace SalesManagement_SysDev
             return opened;
         }
 
-        // 非表示ではない社員だけ表示　テストコード
-        private async Task LoadRowsAsync(SalesManagementContext db)
-        {
-            var query = db.MEmployees
-                .AsNoTracking()
-                .Where(x => x.EmFlag == 0);
-
-            gridEmployees.ItemsSource = await query
-                .OrderBy(x => x.EmId)
+        private static IQueryable<EmployeeRow> QueryActiveEmployees(SalesManagementContext db) =>
+            db.MEmployees.AsNoTracking()
+                .Where(x => x.EmFlag == 0)
                 .Select(x => new EmployeeRow
                 {
                     Id = x.EmId,
@@ -221,8 +230,17 @@ namespace SalesManagement_SysDev
 
                     HireDate = x.EmHiredate,
                     Phone = x.EmPhone
-                })
-                .ToListAsync();
+                });
+
+        private async Task LoadRowsAsync(SalesManagementContext db)
+        {
+            var ids = _registeredEmployeeIds.ToArray();
+            gridEmployees.ItemsSource = ids.Length == 0
+                ? new List<EmployeeRow>()
+                : await QueryActiveEmployees(db)
+                    .Where(x => ids.Contains(x.Id))
+                    .OrderBy(x => x.Id)
+                    .ToListAsync();
 
             txtMessage.Text =
                 $"{gridEmployees.Items.Count}件を表示しています。";
@@ -236,6 +254,7 @@ namespace SalesManagement_SysDev
             gridEmployees.SelectedItem = null;
 
             txtId.IsReadOnly = false;
+            txtMode.Text = "新規社員を登録できます。";
 
             txtId.Clear();
             txtName.Clear();
@@ -250,6 +269,7 @@ namespace SalesManagement_SysDev
             pwdInitial.Clear();
 
             _dirty = false;
+            RefreshButtons();
         }
 
         // 選択た社員を入力表示する
@@ -285,11 +305,17 @@ namespace SalesManagement_SysDev
                 }
             }
 
+            ShowEmployee(row);
+        }
+
+        private void ShowEmployee(EmployeeRow row)
+        {
             CancelPending();
             _selectedId = row.Id;
 
             txtId.Text = row.Id.ToString();
             txtId.IsReadOnly = true;
+            txtMode.Text = $"社員ID：{row.Id} を編集しています。";
 
             txtName.Text = row.Name;
             txtPhone.Text = row.Phone;
@@ -303,6 +329,7 @@ namespace SalesManagement_SysDev
             pwdInitial.IsEnabled = false;
 
             _dirty = false;
+            RefreshButtons();
         }
 
         // 入力チェック
@@ -364,10 +391,20 @@ namespace SalesManagement_SysDev
             employee.EmPhone = txtPhone.Text.Trim();
         }
 
+        private void RefreshButtons()
+        {
+            bool ready = _initialized && !IsBusy;
+            btnRegister.IsEnabled = ready && !_selectedId.HasValue;
+            btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled =
+                ready && _selectedId.HasValue;
+            btnClear.IsEnabled = ready;
+            btnConfirm.IsEnabled = ready && _pending != PendingAction.None;
+        }
+
         private void CancelPending()
         {
             _pending = PendingAction.None;
-            btnConfirm.IsEnabled = false;
+            RefreshButtons();
             txtPending.Text = "操作を選択してから確定を押してください。";
         }
 
@@ -379,7 +416,6 @@ namespace SalesManagement_SysDev
                 PendingAction.Update => "更新",
                 PendingAction.Hide => "非表示",
                 PendingAction.Delete => "削除",
-                PendingAction.Clear => "クリア",
                 _ => ""
             };
         }
@@ -391,7 +427,7 @@ namespace SalesManagement_SysDev
 
             if (action == PendingAction.Register && _selectedId.HasValue)
             {
-                txtMessage.Text = "新規登録する場合はクリアを確定してください。";
+                txtMessage.Text = "新規登録する場合はクリアを押してください。";
                 return;
             }
 
@@ -411,7 +447,7 @@ namespace SalesManagement_SysDev
 
             _pending = action;
             _dirty = true;
-            btnConfirm.IsEnabled = true;
+            RefreshButtons();
             txtPending.Text = $"選択中：{ActionName(action)} — 確定を押すと確認画面が表示されます。";
             txtMessage.Text = action == PendingAction.Delete
                 ? "削除はDBからレコードを完全に削除します。"
@@ -422,7 +458,12 @@ namespace SalesManagement_SysDev
         private void Update_Click(object sender, RoutedEventArgs e) => ChooseAction(PendingAction.Update);
         private void Hide_Click(object sender, RoutedEventArgs e) => ChooseAction(PendingAction.Hide);
         private void Delete_Click(object sender, RoutedEventArgs e) => ChooseAction(PendingAction.Delete);
-        private void Clear_Click(object sender, RoutedEventArgs e) => ChooseAction(PendingAction.Clear);
+        private void Clear_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CanLeave()) return;
+            ResetForm();
+            txtMessage.Text = "新規登録フォームに戻しました。";
+        }
 
         private async void Confirm_Click(object sender, RoutedEventArgs e)
         {
@@ -432,19 +473,6 @@ namespace SalesManagement_SysDev
             {
                 PendingAction action = _pending;
                 string name = ActionName(action);
-
-                if (action == PendingAction.Clear)
-                {
-                    if (MessageBox.Show("入力内容と選択中の操作をクリアしますか？", "確認",
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                    {
-                        txtMessage.Text = "クリアをキャンセルしました。";
-                        return;
-                    }
-                    ResetForm();
-                    txtMessage.Text = "新規入力できます。";
-                    return;
-                }
 
                 using var db = new SalesManagementContext();
                 await CheckAdminAsync(db);
@@ -520,6 +548,11 @@ namespace SalesManagement_SysDev
                 }
 
                 await db.SaveChangesAsync();
+                if (action == PendingAction.Register)
+                    _registeredEmployeeIds.Add(employee.EmId);
+                else if (action == PendingAction.Hide || action == PendingAction.Delete)
+                    _registeredEmployeeIds.Remove(employee.EmId);
+
                 ResetForm();
                 txtMessage.Text = $"{name}しました。";
 
@@ -532,7 +565,7 @@ namespace SalesManagement_SysDev
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine(ex);
-                    txtMessage.Text = $"{name}は完了しました。一覧の更新に失敗しました。一覧表示を押してください。";
+                    txtMessage.Text = $"{name}は完了しました。一覧の更新に失敗しました。検索画面で結果を確認してください。";
                 }
             });
         }
@@ -558,4 +591,3 @@ namespace SalesManagement_SysDev
         }
     }
 }
-

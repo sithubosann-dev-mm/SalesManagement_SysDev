@@ -50,9 +50,7 @@ namespace SalesManagement_SysDev
             if (IsBusy) return;
 
             IsBusy = true;
-            searchPanel.IsEnabled = false;
-            gridEmployees.IsEnabled = false;
-            btnEdit.IsEnabled = false;
+            mainPanel.IsEnabled = false;
             txtMessage.Text = "処理中です…";
 
             try
@@ -72,10 +70,7 @@ namespace SalesManagement_SysDev
             finally
             {
                 IsBusy = false;
-                // 初回に接続できない、一覧表示から再試行できる
-                searchPanel.IsEnabled = true;
-                gridEmployees.IsEnabled = _initialized;
-                btnEdit.IsEnabled = _initialized;
+                mainPanel.IsEnabled = true;
             }
         }
 
@@ -83,24 +78,17 @@ namespace SalesManagement_SysDev
         {
             if (_initialized) return;
 
-            cmbSearchOffice.ItemsSource = await db.MSalesOffices.AsNoTracking()
+            cmbOffice.ItemsSource = await db.MSalesOffices.AsNoTracking()
                 .OrderBy(x => x.SoId).ToListAsync();
-            cmbSearchPosition.ItemsSource = await db.MPositions.AsNoTracking()
+            cmbPosition.ItemsSource = await db.MPositions.AsNoTracking()
                 .OrderBy(x => x.PoId).ToListAsync();
             _initialized = true;
         }
 
         private async void View_Loaded(object sender, RoutedEventArgs e)
         {
-            if (_initialized) return;
-
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                await CheckAdminAsync(db);
-                await InitializeAsync(db);
-                await LoadRowsAsync(db, "", "", null, null);
-            });
+            if (!_initialized)
+                await SearchAsync(true);
         }
 
         // 入力した条件をすべて満たす社員を表示する
@@ -133,47 +121,44 @@ namespace SalesManagement_SysDev
                     Phone = x.EmPhone
                 }).ToListAsync();
 
-            txtMessage.Text = $"{gridEmployees.Items.Count}件が見つかりました。";
+            gridEmployees.SelectedIndex = gridEmployees.Items.Count > 0 ? 0 : -1;
+            txtMessage.Text = gridEmployees.Items.Count == 0
+                ? "該当する社員が見つかりませんでした。"
+                : $"{gridEmployees.Items.Count}件が見つかりました。「選択した社員を編集」を押すと社員管理で開きます。";
+
+            if (gridEmployees.SelectedIndex >= 0)
+                Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Loaded,
+                    new Action(FocusSelectedEmployee));
         }
 
-        private async void Search_Click(object sender, RoutedEventArgs e)
+        private async Task SearchAsync(bool all)
         {
             await RunAsync(async () =>
             {
-                string idPrefix = txtSearchId.Text.Trim();
-                if (idPrefix.Any(ch => ch < '0' || ch > '9'))
+                using var db = new SalesManagementContext();
+                await CheckAdminAsync(db);
+                await InitializeAsync(db);
+
+                if (all)
                 {
-                    throw new InvalidOperationException(
-                        "検索する社員IDは半角数字で入力してください。");
+                    txtSearchId.Clear();
+                    txtSearchName.Clear();
+                    cmbOffice.SelectedIndex = -1;
+                    cmbPosition.SelectedIndex = -1;
                 }
 
-                string name = txtSearchName.Text.Trim();
-                int? officeId = cmbSearchOffice.SelectedValue is int soId ? soId : null;
-                int? positionId = cmbSearchPosition.SelectedValue is int poId ? poId : null;
+                string idPrefix = txtSearchId.Text.Trim();
+                if (idPrefix.Any(ch => ch < '0' || ch > '9'))
+                    throw new InvalidOperationException("検索する社員IDは半角数字で入力してください。");
 
-                using var db = new SalesManagementContext();
-                await CheckAdminAsync(db);
-                await InitializeAsync(db);
-                await LoadRowsAsync(db, idPrefix, name, officeId, positionId);
+                await LoadRowsAsync(db, idPrefix, txtSearchName.Text.Trim(),
+                    cmbOffice.SelectedValue as int?, cmbPosition.SelectedValue as int?);
             });
         }
 
-        private async void List_Click(object sender, RoutedEventArgs e)
-        {
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                await CheckAdminAsync(db);
-                await InitializeAsync(db);
-
-                txtSearchId.Clear();
-                txtSearchName.Clear();
-                cmbSearchOffice.SelectedIndex = -1;
-                cmbSearchPosition.SelectedIndex = -1;
-
-                await LoadRowsAsync(db, "", "", null, null);
-            });
-        }
+        private async void Search_Click(object sender, RoutedEventArgs e) => await SearchAsync(false);
+        private async void List_Click(object sender, RoutedEventArgs e) => await SearchAsync(true);
 
         private async Task RequestEditAsync()
         {
@@ -210,16 +195,24 @@ namespace SalesManagement_SysDev
             await RequestEditAsync();
         }
 
-        private async void Employees_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        private void FocusSelectedEmployee()
         {
-            // ヘッダーや空白のダブルクリックでは編集を開かない
-            if (IsBusy || e.OriginalSource is not DependencyObject target) return;
-            if (ItemsControl.ContainerFromElement(gridEmployees, target) is not DataGridRow row ||
-                row.Item is not EmployeeView.EmployeeRow) return;
+            if (!IsLoaded || IsBusy ||
+                gridEmployees.SelectedItem is not EmployeeView.EmployeeRow row ||
+                gridEmployees.Columns.Count == 0)
+                return;
 
-            gridEmployees.SelectedItem = row.Item;
-            e.Handled = true;
-            await RequestEditAsync();
+            var column = gridEmployees.Columns[0];
+            gridEmployees.ScrollIntoView(row, column);
+            gridEmployees.UpdateLayout();
+            gridEmployees.CurrentCell = new DataGridCellInfo(row, column);
+
+            DependencyObject? element = column.GetCellContent(row);
+            while (element != null && element is not DataGridCell)
+                element = System.Windows.Media.VisualTreeHelper.GetParent(element);
+
+            if (element is DataGridCell cell)
+                Keyboard.Focus(cell);
         }
 
         private void Back_Click(object sender, RoutedEventArgs e)

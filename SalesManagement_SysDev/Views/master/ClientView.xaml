@@ -262,12 +262,11 @@
                             </DockPanel>
                         </StackPanel>
                         <WrapPanel>
-                            <Button x:Name="btnRegister" Content="登録" Style="{StaticResource EmployeeButtonStyle}" Margin="0,0,10,6" Click="Register_Click"/>
+                            <Button x:Name="btnRegister" Content="登録" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Register_Click"/>
                             <Button x:Name="btnUpdate" Content="更新" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Update_Click"/>
                             <Button x:Name="btnHide" Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Hide_Click"/>
-                            <Button x:Name="btnDelete" Content="削除" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Foreground="#B54D56" BorderBrush="#E5BDC2" Background="#FFF8F8" Click="Delete_Click"/>
+                            <Button x:Name="btnDelete" Content="削除" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6"  Click="Delete_Click"/>
                             <Button x:Name="btnClear" Content="クリア" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Clear_Click"/>
-                            <Button x:Name="btnList" Content="一覧表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="List_Click"/>
                             <Button x:Name="btnConfirm" Content="確定" Style="{StaticResource EmployeeButtonStyle}" Margin="0,0,10,6" Click="Confirm_Click"/>
                         </WrapPanel>
                         <TextBlock Foreground="#087880" TextWrapping="Wrap" x:Name="txtPending" FontSize="12"/>
@@ -286,7 +285,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="顧客一覧" FontSize="16" FontWeight="SemiBold"/>
+                    <TextBlock Text="新規顧客" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock Grid.Column="1" Text="{Binding Items.Count, ElementName=gridClients, StringFormat='表示件数：{0}件'}" Foreground="#718894"/>
                 </Grid>
                 <DataGrid x:Name="gridClients" Grid.Row="1" MinHeight="90" Margin="1,0,1,8" SelectionChanged="Clients_SelectionChanged">

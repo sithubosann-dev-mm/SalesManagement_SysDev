@@ -232,10 +232,9 @@
                         </UniformGrid>
                         <WrapPanel>
                             <Button Content="検索" Style="{StaticResource EmployeeButtonStyle}" Margin="0,0,10,6" Click="Search_Click" x:Name="btnSearch"/>
-                            <Button Content="一覧表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="List_Click" x:Name="btnList"/>
-                            <Button Content="編集" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Edit_Click" x:Name="btnEdit"/>
+                            <Button Content="全件表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="List_Click" x:Name="btnList"/>
+                            <Button Content="選択した顧客を編集" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Edit_Click" x:Name="btnEdit"/>
                         </WrapPanel>
-                        <!--  <TextBlock Text="条件を組み合わせて検索できます。空欄の条件は使用しません。" Foreground="#718894" FontSize="11"/> -->
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -254,7 +253,7 @@
                     <TextBlock Text="顧客一覧" FontSize="16" FontWeight="SemiBold"/>
                     <TextBlock Grid.Column="1" Text="{Binding Items.Count, ElementName=gridClients, StringFormat='表示件数：{0}件'}" Foreground="#718894"/>
                 </Grid>
-                <DataGrid x:Name="gridClients" Grid.Row="1" MinHeight="90" Margin="1,0,1,8" MouseDoubleClick="Clients_MouseDoubleClick">
+                <DataGrid x:Name="gridClients" Grid.Row="1" MinHeight="90" Margin="1,0,1,8">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="顧客ID" Binding="{Binding Id}" Width="85"/>
                         <DataGridTextColumn Header="顧客名" Binding="{Binding Name}" Width="*" MinWidth="150"/>

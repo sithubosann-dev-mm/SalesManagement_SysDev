@@ -17,6 +17,7 @@ namespace SalesManagement_SysDev
     public partial class ClientView : UserControl
     {
         private readonly int _employeeId;
+        private readonly HashSet<int> _registeredClientIds = new();
         private readonly SimpleClientData _service = new();
         private readonly SimplePostalLookup _addresses = new();
         private readonly SimpleClientDialogs _dialogs = new();
@@ -81,7 +82,7 @@ namespace SalesManagement_SysDev
             btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled = Ready && _editingId.HasValue;
             btnClear.IsEnabled = btnLookupAddress.IsEnabled = Ready;
             btnConfirm.IsEnabled = Ready && _pending != SimpleClientAction.None;
-            btnList.IsEnabled = btnOpenSearch.IsEnabled = IsIdle;
+            //btnList.IsEnabled = btnOpenSearch.IsEnabled = IsIdle;
             btnApplyAddress.IsEnabled = Ready && SelectedAddress != null;
         }
         private void InputChanged()
@@ -114,7 +115,10 @@ namespace SalesManagement_SysDev
         }
         private async Task LoadRowsAsync()
         {
-            Clients = await _service.GetRowsAsync(_employeeId);
+            Clients = _registeredClientIds.Count == 0
+                ? new List<SimpleClientListRow>()
+                : await _service.GetRowsAsync(
+                    _employeeId, clientIds: _registeredClientIds.ToArray());
             Message = $"{Clients.Count}件を表示しています。";
         }
         private void ClearPending()
@@ -161,17 +165,24 @@ namespace SalesManagement_SysDev
             if (!CanLeave()) return false;
             bool opened = await RunAsync(async () =>
             {
-                await EnsureInitializedAsync(); await LoadRowsAsync();
-                var row = Clients.SingleOrDefault(x => x.Id == id) ?? throw new InvalidOperationException("顧客が見つかりません。");
-                await LoadForEditAsync(id); SelectedClient = row;
+                await EnsureInitializedAsync();
+                await LoadForEditAsync(id);
+                SelectedClient = Clients.SingleOrDefault(x => x.Id == id);
             });
             if (!opened) { EditLoadError = Message; ResetForm(); Message = EditLoadError; }
             return opened;
         }
         private SimpleClientInput ReadInput()
         {
-            var input = new SimpleClientInput { OfficeId = OfficeId ?? 0, Name = Name.Trim(), Phone = Phone.Trim(),
-                Fax = Fax.Trim(), Postal = Postal.Trim(), Address = Address.Trim() };
+            var input = new SimpleClientInput
+            {
+                OfficeId = OfficeId ?? 0,
+                Name = Name.Trim(),
+                Phone = Phone.Trim(),
+                Fax = Fax.Trim(),
+                Postal = Postal.Trim(),
+                Address = Address.Trim()
+            };
             input.Validate(); return input;
         }
         private void Stage(SimpleClientAction action)
@@ -222,6 +233,9 @@ namespace SalesManagement_SysDev
                     if (action == SimpleClientAction.Hide) await _service.HideAsync(_employeeId, id, _entityStamp, Reason.Trim());
                     else await _service.DeleteAsync(_employeeId, id, _entityStamp);
                 }
+                if (action == SimpleClientAction.Register)
+                    _registeredClientIds.Add(id);
+
                 string success = $"顧客ID：{id} を{Label(action)}しました。";
                 ResetForm();
                 try { await LoadRowsAsync(); Message = success; }
@@ -263,8 +277,11 @@ namespace SalesManagement_SysDev
         }
         private static string Label(SimpleClientAction action) => action switch
         {
-            SimpleClientAction.Register => "登録", SimpleClientAction.Update => "更新", SimpleClientAction.Hide => "非表示",
-            SimpleClientAction.Delete => "削除", _ => ""
+            SimpleClientAction.Register => "登録",
+            SimpleClientAction.Update => "更新",
+            SimpleClientAction.Hide => "非表示",
+            SimpleClientAction.Delete => "削除",
+            _ => ""
         };
         private void Register_Click(object sender, RoutedEventArgs e) => Stage(SimpleClientAction.Register);
         private void Update_Click(object sender, RoutedEventArgs e) => Stage(SimpleClientAction.Update);
@@ -379,30 +396,45 @@ namespace SalesManagement_SysDev.ViewModels.master_code
         private static IQueryable<SimpleClientListRow> Project(IQueryable<MClient> query) =>
             query.OrderBy(x => x.ClId).Select(x => new SimpleClientListRow
             {
-                Id = x.ClId, OfficeId = x.SoId, Office = x.So.SoName, Name = x.ClName,
-                Phone = x.ClPhone, Fax = x.ClFax, Postal = x.ClPostal, Address = x.ClAddress
+                Id = x.ClId,
+                OfficeId = x.SoId,
+                Office = x.So.SoName,
+                Name = x.ClName,
+                Phone = x.ClPhone,
+                Fax = x.ClFax,
+                Postal = x.ClPostal,
+                Address = x.ClAddress
             });
 
         private static string Stamp(MClient client) => JsonSerializer.Serialize(new
         {
-            client.ClId, client.SoId, client.ClName, client.ClAddress, client.ClPhone,
-            client.ClPostal, client.ClFax, client.ClFlag, client.ClHidden
+            client.ClId,
+            client.SoId,
+            client.ClName,
+            client.ClAddress,
+            client.ClPhone,
+            client.ClPostal,
+            client.ClFax,
+            client.ClFlag,
+            client.ClHidden
         });
 
         public async Task<List<MSalesOffice>> GetOfficesAsync(int employeeId, bool search = false)
         {
             using var db = new SalesManagementContext();
             await CheckPermissionAsync(db, employeeId);
-            // Search includes hidden offices, so active clients referring to them remain discoverable.
+
             return await db.MSalesOffices.AsNoTracking().Where(x => search || x.SoFlag == 0)
                 .OrderBy(x => x.SoId).ToListAsync();
         }
-        public async Task<List<SimpleClientListRow>> GetRowsAsync(int employeeId, SimpleClientFilter? filter = null)
+        public async Task<List<SimpleClientListRow>> GetRowsAsync(
+            int employeeId, SimpleClientFilter? filter = null, int[]? clientIds = null)
         {
             filter ??= new SimpleClientFilter(); filter.Validate();
             using var db = new SalesManagementContext();
             await CheckPermissionAsync(db, employeeId);
             var query = db.MClients.AsNoTracking().Where(x => x.ClFlag == 0);
+            if (clientIds != null) query = query.Where(x => clientIds.Contains(x.ClId));
             if (filter.IdPrefix != "") query = query.Where(x => x.ClId.ToString().StartsWith(filter.IdPrefix));
             if (filter.Name != "") query = query.Where(x => x.ClName.Contains(filter.Name));
             if (filter.OfficeId.HasValue) query = query.Where(x => x.SoId == filter.OfficeId.Value);
@@ -420,9 +452,14 @@ namespace SalesManagement_SysDev.ViewModels.master_code
             {
                 Row = new SimpleClientListRow
                 {
-                    Id = entity.ClId, OfficeId = entity.SoId, Office = entity.So.SoName,
-                    Name = entity.ClName, Phone = entity.ClPhone, Fax = entity.ClFax,
-                    Postal = entity.ClPostal, Address = entity.ClAddress
+                    Id = entity.ClId,
+                    OfficeId = entity.SoId,
+                    Office = entity.So.SoName,
+                    Name = entity.ClName,
+                    Phone = entity.ClPhone,
+                    Fax = entity.ClFax,
+                    Postal = entity.ClPostal,
+                    Address = entity.ClAddress
                 },
                 Stamp = Stamp(entity)
             };
@@ -496,7 +533,7 @@ namespace SalesManagement_SysDev.ViewModels.master_code
                 throw new InvalidOperationException("住所検索には半角数字7桁の郵便番号が必要です。");
             try
             {
-                // Only the postal code is sent; no client name, phone or address is included.
+
                 using var response = await Client.GetAsync("https://zipcloud.ibsnet.co.jp/api/search?zipcode=" + postal + "&limit=1000");
                 response.EnsureSuccessStatusCode();
                 string json = await response.Content.ReadAsStringAsync();
