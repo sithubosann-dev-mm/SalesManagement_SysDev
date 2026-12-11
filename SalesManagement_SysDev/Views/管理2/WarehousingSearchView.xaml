@@ -1,37 +1,111 @@
-﻿<UserControl x:Class="SalesManagement_SysDev.WarehousingSearchView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignHeight="650" d:DesignWidth="1150"
-             Language="ja-JP" Background="#F0F5F8" Foreground="#123D54" UseLayoutRounding="True"
-             FontFamily="Yu Gothic UI" FontSize="14"
-             Loaded="View_Loaded">
+<?xml version='1.0' encoding='UTF-8'?>
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" x:Class="SalesManagement_SysDev.WarehousingSearchView" mc:Ignorable="d" d:DesignHeight="650" d:DesignWidth="1150" Language="ja-JP" Background="#F0F5F8" Foreground="#123D54" UseLayoutRounding="True" FontFamily="Yu Gothic UI" FontSize="14" Loaded="View_Loaded" SnapsToDevicePixels="True">
     <UserControl.Resources>
-        <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="MinWidth" Value="88"/>
-            <Setter Property="Height" Value="34"/>
-            <Setter Property="Margin" Value="0,0,8,6"/>
-            <Setter Property="Padding" Value="10,0"/>
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#D8E4EB"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="20"/>
+        </Style>
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#526D7D"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#123D54"/>
+            <Setter Property="BorderBrush" Value="#CBDCE5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="InputBorder" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#91B6C4"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="InputBorder" Property="BorderBrush" Value="#10858D"/>
+                            </Trigger>
+                            <Trigger Property="IsReadOnly" Value="True">
+                                <Setter TargetName="InputBorder" Property="Background" Value="#EDF3F6"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="InputBorder" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="PasswordBox">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#123D54"/>
+            <Setter Property="BorderBrush" Value="#CBDCE5"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="PasswordBorder" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="PasswordBorder" Property="BorderBrush" Value="#10858D"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="PasswordBorder" Property="Background" Value="#EDF3F6"/>
+                                <Setter TargetName="PasswordBorder" Property="Opacity" Value="0.55"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="Foreground" Value="#123D54"/>
+            <Setter Property="BorderBrush" Value="#CBDCE5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style TargetType="DatePicker">
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderBrush" Value="#CBDCE5"/>
+            <Setter Property="SelectedDateFormat" Value="Short"/>
+            <Setter Property="Language" Value="ja-JP"/>
+        </Style>
+        <Style x:Key="EmployeeButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="#10858D"/>
+            <Setter Property="Foreground" Value="White"/>
             <Setter Property="BorderBrush" Value="#10858D"/>
             <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="MinWidth" Value="90"/>
+            <Setter Property="Padding" Value="18,9"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="ButtonBorder" CornerRadius="6"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Border x:Name="HoverLayer" CornerRadius="6"
-                                    Background="#123D54" Opacity="0" IsHitTestVisible="False"/>
-                            <ContentPresenter Margin="{TemplateBinding Padding}"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              RecognizesAccessKey="True"/>
+                            <Border x:Name="ButtonBorder" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+                            <Border x:Name="HoverLayer" CornerRadius="6" Background="#123D54" Opacity="0" IsHitTestVisible="False"/>
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -42,10 +116,8 @@
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#123D54"/>
-                                <Setter TargetName="ButtonBorder" Property="BorderThickness" Value="1"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="HoverLayer" Property="Opacity" Value="0"/>
                                 <Setter Property="Opacity" Value="0.4"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
@@ -54,148 +126,138 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="HeaderNavigationButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="MinWidth" Value="112"/>
-            <Setter Property="Height" Value="38"/>
-            <Setter Property="Margin" Value="12,0,0,0"/>
-            <Setter Property="Padding" Value="16,0"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-        </Style>
-        <Style x:Key="OutlineActionButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="#FFFFFF"/>
+        <Style x:Key="OutlineButtonStyle" TargetType="Button" BasedOn="{StaticResource EmployeeButtonStyle}">
+            <Setter Property="Background" Value="White"/>
             <Setter Property="Foreground" Value="#087880"/>
             <Setter Property="BorderBrush" Value="#A8CDD2"/>
         </Style>
-        <Style x:Key="DangerActionButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="#FFF8F8"/>
-            <Setter Property="Foreground" Value="#B54D56"/>
-            <Setter Property="BorderBrush" Value="#E5BDC2"/>
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#EDF5F8"/>
+            <Setter Property="Foreground" Value="#426476"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,11"/>
+            <Setter Property="BorderBrush" Value="#D8E4EB"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
         </Style>
-        <Style x:Key="NeutralActionButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="#EFF3F6"/>
-            <Setter Property="Foreground" Value="#526D7D"/>
-            <Setter Property="BorderBrush" Value="#D7E1E7"/>
-        </Style>
-        <Style x:Key="PrimaryActionButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+        <Style TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="#123D54"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
             <Style.Triggers>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="#9FCED1"/>
-                    <Setter Property="BorderBrush" Value="#9FCED1"/>
-                    <Setter Property="Opacity" Value="1"/>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#D9ECEF"/>
+                    <Setter Property="Foreground" Value="#123D54"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="FieldGroup" TargetType="DockPanel">
-            <Setter Property="Margin" Value="0,0,12,8"/>
+        <Style TargetType="DataGridRow">
+            <Setter Property="MinHeight" Value="44"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#EDF6F7"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#D9ECEF"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
-        <Style x:Key="FieldLabel" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Padding" Value="0,0,8,0"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="#F8FAFC"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E7EEF2"/>
+            <Setter Property="CanUserReorderColumns" Value="False"/>
         </Style>
     </UserControl.Resources>
-
-    <Grid x:Name="mainPanel" Margin="15">
+    <Grid x:Name="mainPanel" Margin="24">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-
-        <Border Padding="2,4" Margin="0,0,0,10">
+        <Border Margin="0,0,0,12">
             <DockPanel>
-                <Button DockPanel.Dock="Right"
-                        Style="{StaticResource HeaderNavigationButton}"
-                        Content="← 入庫管理へ" Click="Back_Click"/>
-                <TextBlock Text="入庫検索" FontSize="26" FontWeight="SemiBold"
-                           VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource EmployeeButtonStyle}" Content="← 入庫管理へ戻る" Click="Back_Click"/>
+                <TextBlock Text="入庫検索" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
-
-        <Border Grid.Row="1" Background="White" CornerRadius="5" Padding="10,10,2,4" Margin="0,0,0,10">
-            <WrapPanel>
-                <Button Style="{StaticResource OutlineActionButton}" Content="一覧表示" Click="List_Click"/>
-                <Button x:Name="btnSearch" Style="{StaticResource OutlineActionButton}"
-                        Content="検索" Click="Search_Click"/>
-            </WrapPanel>
-        </Border>
-
-        <Border Grid.Row="2" Background="White" BorderBrush="#D8E4EB" BorderThickness="1"
-                CornerRadius="5" Padding="12,12,0,4" Margin="0,0,0,10">
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="16" Margin="0,0,0,12">
             <StackPanel>
+                <UniformGrid Columns="4">
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="入庫ID" Style="{StaticResource FieldLabelStyle}" ToolTip="前方一致で検索します。"/>
+                        <TextBox x:Name="txtId" MaxLength="10" VerticalContentAlignment="Center" ToolTip="前方一致で検索します。" AutomationProperties.Name="入庫ID"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="発注ID" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="txtHattyuId" MaxLength="10" VerticalContentAlignment="Center" AutomationProperties.Name="発注ID"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="メーカ" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="cmbMaker" VerticalContentAlignment="Center" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="メーカ"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="担当者" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="cmbEmployee" VerticalContentAlignment="Center" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="担当者"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="入庫日（開始日）" Style="{StaticResource FieldLabelStyle}"/>
+                        <DatePicker x:Name="dpFrom" SelectedDateFormat="Short" AutomationProperties.Name="入庫日（開始日）"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="入庫日（終了日）" Style="{StaticResource FieldLabelStyle}"/>
+                        <DatePicker x:Name="dpTo" SelectedDateFormat="Short" AutomationProperties.Name="入庫日（終了日）"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="商品ID" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="txtProductId" MaxLength="10" VerticalContentAlignment="Center" AutomationProperties.Name="商品ID"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="数量" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="txtQuantity" MaxLength="10" VerticalContentAlignment="Center" AutomationProperties.Name="数量"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,14,12">
+                        <TextBlock Text="棚入状態" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="cmbState" VerticalContentAlignment="Center" DisplayMemberPath="Name" SelectedValuePath="Value" AutomationProperties.Name="棚入状態"/>
+                    </StackPanel>
+                </UniformGrid>
                 <WrapPanel>
-                    <DockPanel Width="145" Style="{StaticResource FieldGroup}">
-                        <Label Content="入庫ID" ToolTip="前方一致で検索します。" Target="{Binding ElementName=txtId}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="txtId" Height="30" MaxLength="10" VerticalContentAlignment="Center"/>
-                    </DockPanel>
-                    <DockPanel Width="145" Style="{StaticResource FieldGroup}">
-                        <Label Content="発注ID" Target="{Binding ElementName=txtHattyuId}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="txtHattyuId" Height="30" MaxLength="10" VerticalContentAlignment="Center"/>
-                    </DockPanel>
-                    <DockPanel Width="185" Style="{StaticResource FieldGroup}">
-                        <Label Content="メーカ" Target="{Binding ElementName=cmbMaker}" Style="{StaticResource FieldLabel}"/>
-                        <ComboBox x:Name="cmbMaker" Height="30" VerticalContentAlignment="Center"
-                                  DisplayMemberPath="Name" SelectedValuePath="Id"/>
-                    </DockPanel>
-                    <DockPanel Width="175" Style="{StaticResource FieldGroup}">
-                        <Label Content="担当者" Target="{Binding ElementName=cmbEmployee}" Style="{StaticResource FieldLabel}"/>
-                        <ComboBox x:Name="cmbEmployee" Height="30" VerticalContentAlignment="Center"
-                                  DisplayMemberPath="Name" SelectedValuePath="Id"/>
-                    </DockPanel>
-                    <DockPanel Width="334" Style="{StaticResource FieldGroup}">
-                        <Label Content="入庫日・期間" Target="{Binding ElementName=dpFrom}" Style="{StaticResource FieldLabel}"/>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <DatePicker x:Name="dpFrom" Height="30" SelectedDateFormat="Short" AutomationProperties.Name="開始日"/>
-                            <TextBlock Grid.Column="1" Text="～" VerticalAlignment="Center" Margin="5,0"/>
-                            <DatePicker x:Name="dpTo" Grid.Column="2" Height="30" SelectedDateFormat="Short" AutomationProperties.Name="終了日"/>
-                        </Grid>
-                    </DockPanel>
-                </WrapPanel>
-                <WrapPanel>
-                    <DockPanel Width="145" Style="{StaticResource FieldGroup}">
-                        <Label Content="商品ID" Target="{Binding ElementName=txtProductId}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="txtProductId" Height="30" MaxLength="10" VerticalContentAlignment="Center"/>
-                    </DockPanel>
-                    <DockPanel Width="145" Style="{StaticResource FieldGroup}">
-                        <Label Content="数量" Target="{Binding ElementName=txtQuantity}" Style="{StaticResource FieldLabel}"/>
-                        <TextBox x:Name="txtQuantity" Height="30" MaxLength="10" VerticalContentAlignment="Center"/>
-                    </DockPanel>
-                    <DockPanel Width="205" Style="{StaticResource FieldGroup}">
-                        <Label Content="棚入状態" Target="{Binding ElementName=cmbState}" Style="{StaticResource FieldLabel}"/>
-                        <ComboBox x:Name="cmbState" Height="30" VerticalContentAlignment="Center"
-                                  DisplayMemberPath="Name" SelectedValuePath="Value"/>
-                    </DockPanel>
+                    <Button x:Name="btnSearch" Style="{StaticResource EmployeeButtonStyle}" Content="検索" Click="Search_Click" Margin="0,0,10,6"/>
+                    <Button Style="{StaticResource OutlineButtonStyle}" Content="全件表示" Click="List_Click" Margin="0,0,10,6"/>
+                    <Button x:Name="btnDisplay" Style="{StaticResource OutlineButtonStyle}" Content="選択した入庫を表示" IsEnabled="False" Click="Display_Click" Margin="0,0,10,6"/>
                 </WrapPanel>
             </StackPanel>
         </Border>
-
-        <Border Grid.Row="3" Background="White" CornerRadius="5" Padding="10">
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,8">
-                    <Button x:Name="btnDisplay" DockPanel.Dock="Right" Style="{StaticResource PrimaryActionButton}"
-                            Content="選択した入庫を表示" IsEnabled="False" Click="Display_Click"/>
-                    <TextBlock x:Name="txtResultCount" DockPanel.Dock="Right" Foreground="#526478"
-                               VerticalAlignment="Center" Margin="10,0,14,6"/>
-                    <TextBlock Text="検索結果" FontSize="16" FontWeight="Bold" Foreground="#10858D"/>
+                <DockPanel Margin="18,14">
+                    <TextBlock x:Name="txtResultCount" DockPanel.Dock="Right" Foreground="#718894" VerticalAlignment="Center"/>
+                    <TextBlock Text="検索結果" FontSize="16" FontWeight="SemiBold"/>
                 </DockPanel>
-
-                <DataGrid x:Name="gridData" Grid.Row="1" IsReadOnly="True" AutoGenerateColumns="False"
-                          CanUserAddRows="False" SelectionMode="Single" SelectionUnit="FullRow"
-                          SelectionChanged="Data_SelectionChanged" RowHeight="32" HeadersVisibility="Column"
-                          Background="White" AlternatingRowBackground="#F6F9FC" AlternationCount="2"
-                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E2E9F0"
-                          ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                          ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <DataGrid x:Name="gridData" Grid.Row="1" SelectionChanged="Data_SelectionChanged" Margin="1,0,1,8">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="入庫ID" Binding="{Binding WaID}" Width="74"/>
                         <DataGridTextColumn Header="発注ID" Binding="{Binding HaID}" Width="74"/>

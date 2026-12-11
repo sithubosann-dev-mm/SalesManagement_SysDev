@@ -13,8 +13,18 @@ namespace SalesManagement_SysDev
 {
     public partial class SaleSearchView : UserControl
     {
+        private void SavePdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy) return;
+            string from = _exportFrom?.ToString("yyyy/MM/dd") ?? "指定なし";
+            string to = _exportTo?.ToString("yyyy/MM/dd") ?? "指定なし";
+            PdfReportExporter.Save(this, "売上一覧", $"売上一覧_{DateTime.Now:yyyyMMdd}.pdf", gridSales,
+                ("売上日（開始）", from), ("売上日（終了）", to));
+        }
+
         private readonly int _loginEmployeeId;
         private bool _lookupsLoaded, _initialized;
+        private DateTime? _exportFrom, _exportTo;
         public event EventHandler? BackRequested;
         public event Func<int, Task<bool>>? DisplayRequested;
         public bool IsBusy { get; private set; }
@@ -96,13 +106,13 @@ namespace SalesManagement_SysDev
         private async Task LoadRowsAsync(SalesManagementContext db, SaleView.SaleFilter filter)
         {
             var rows = await SaleView.ReadRowsAsync(db, _loginEmployeeId, filter);
+            _exportFrom = filter.From;
+            _exportTo = filter.To;
             gridSales.ItemsSource = rows;
-            gridSales.SelectedIndex = rows.Count > 0 ? 0 : -1;
-            if (rows.Count > 0)
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FocusSelectedResult));
+            gridSales.SelectedItem = rows.FirstOrDefault();
             txtMessage.Text = rows.Count == 0
-                ? "条件に一致する売上は0件です。「全件表示」で全件を確認できます。" + SaleView.ConnectionLabel()
-                : $"{rows.Count}件の売上が見つかりました。対象を選択して「選択した売上を開く」を押してください。";
+                ? "条件に一致する売上は0件です。「一覧表示」で全件を確認できます。" + SaleView.ConnectionLabel()
+                : $"{rows.Count}件の売上が見つかりました。対象を選択して「選択した売上を表示」を押してください。";
         }
 
         private static DateTime? ReadDate(DatePicker picker, string label)
@@ -173,7 +183,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 if (!await handler(row.Id))
-                    txtMessage.Text = "売上を表示できませんでした。「全件表示」で検索結果を更新してください。";
+                    txtMessage.Text = "売上を表示できませんでした。「一覧表示」で検索結果を更新してください。";
             });
         }
 
@@ -182,24 +192,5 @@ namespace SalesManagement_SysDev
             public int? Id { get; set; }
             public string Name { get; set; } = "";
         }
-        private void FocusSelectedResult()
-        {
-            if (!IsLoaded || IsBusy || gridSales.SelectedItem is not object selectedRow ||
-                gridSales.Columns.Count == 0)
-                return;
-
-            var column = gridSales.Columns[0];
-            gridSales.ScrollIntoView(selectedRow, column);
-            gridSales.UpdateLayout();
-            gridSales.CurrentCell = new DataGridCellInfo(selectedRow, column);
-
-            DependencyObject? cellContent = column.GetCellContent(selectedRow);
-            while (cellContent != null && cellContent is not DataGridCell)
-                cellContent = System.Windows.Media.VisualTreeHelper.GetParent(cellContent);
-
-            if (cellContent is DataGridCell cell)
-                Keyboard.Focus(cell);
-        }
-
     }
 }

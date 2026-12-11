@@ -243,7 +243,7 @@
                         <TextBlock Text="非表示理由" VerticalAlignment="Center" Margin="0,0,8,6"/>
                         <TextBox x:Name="txtHideReason" Width="200" MaxLength="200" ToolTip="非表示理由" Margin="0,0,10,6"/>
                         <Button x:Name="btnHide" Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Hide_Click" IsEnabled="False"/>
-                        <Button x:Name="btnConfirm" Content="入荷確定（出荷へ）" Style="{StaticResource EmployeeButtonStyle}" Margin="0,0,10,6" Click="Confirm_Click" IsEnabled="False"/>
+                        <Button x:Name="btnConfirm" Content="入荷確定（出荷へ）" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Confirm_Click" IsEnabled="False"/>
                         <Button Content="クリア" Click="Clear_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6"/>
                     </WrapPanel>
                     <TextBlock Text="合計：—" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" x:Name="txtDetailTotal" Grid.Column="1"/>

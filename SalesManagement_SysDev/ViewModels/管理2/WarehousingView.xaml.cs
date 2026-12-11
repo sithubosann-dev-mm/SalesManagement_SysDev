@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -15,6 +15,19 @@ namespace SalesManagement_SysDev
 {
     public partial class WarehousingView : UserControl
     {
+        private void SavePdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy || _selected is not { } row || !ReferenceEquals(gridData.SelectedItem, row))
+                return;
+
+            PdfReportExporter.Save(this, "入庫記録", $"入庫記録_{row.WaID}.pdf", gridDetails,
+                ("入庫ID", row.WaID.ToString()),
+                ("発注ID", row.HaID.ToString()),
+                ("メーカー", row.Maker),
+                ("入庫日", row.WaDate.ToString("yyyy/MM/dd")),
+                ("棚入状態", row.ShelfStatus));
+        }
+
         private readonly int _loginId;
         private bool _initialized, _loading, _restoring;
         private string _baseline = "";
@@ -47,10 +60,8 @@ namespace SalesManagement_SysDev
         {
             if (_loading || _restoring) return;
             bool idle = !IsBusy;
-            btnList.IsEnabled = idle;
             btnSearch.IsEnabled = idle;
             btnClear.IsEnabled = idle;
-            btnDelete.IsEnabled = false;
             btnHide.IsEnabled = false;
             cmbMaker.IsEnabled = cmbEmployee.IsEnabled = dpFrom.IsEnabled = false;
             cmbState.IsEnabled = false;
@@ -86,7 +97,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 await EnsureInitializedAsync();
-                await LoadRowsAsync(new ReceivingFilter(), reportEmpty: false);
+                ShowDocuments(Array.Empty<WarehousingDisplayRow>());
             });
         }
         private async Task EnsureInitializedAsync()
@@ -141,23 +152,6 @@ namespace SalesManagement_SysDev
             }
             finally { _loading = false; UpdateButtons(); }
         }
-        private async Task LoadRowsAsync(ReceivingFilter filter, bool reportEmpty = true)
-        {
-            var rows = await GetWarehousingsAsync(_loginId, filter);
-            _loading = true;
-            try
-            {
-                _selected = null;
-                gridDetails.ItemsSource = null;
-                gridData.SelectedItem = null;
-                ShowDocuments(rows);
-            }
-            finally { _loading = false; UpdateButtons(); }
-            _baseline = FormStamp();
-            if (rows.Count == 0 && reportEmpty)
-                MessageBox.Show(await EmptyResultMessageAsync(_loginId), "表示データの確認",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-        }
         private void ShowDocuments(IEnumerable<WarehousingDisplayRow> rows)
         {
             _documentLines = rows.ToLookup(row => row.WaID);
@@ -166,11 +160,6 @@ namespace SalesManagement_SysDev
             txtResultCount.Text = $"表示件数：{documents.Count} 件";
         }
 
-        private async void List_Click(object sender, RoutedEventArgs e)
-        {
-            if (!CanLeave()) return;
-            await RunAsync(async () => { await EnsureInitializedAsync(); ResetInputs(); await LoadRowsAsync(new ReceivingFilter { State = 0 }); });
-        }
         private void Search_Click(object sender, RoutedEventArgs e)
         {
             if (!CanLeave()) return;
@@ -187,21 +176,7 @@ namespace SalesManagement_SysDev
             try
             {
                 await EnsureInitializedAsync();
-                var rows = await GetWarehousingsAsync(_loginId, new ReceivingFilter { ExactId = id });
-                if (rows.Count == 0)
-                {
-                    DisplayLoadError = "入庫伝票が見つかりません。最新の一覧を表示して選び直してください。";
-                    return false;
-                }
-
-                _loading = true;
-                try
-                {
-                    ShowDocuments(rows);
-                    gridData.SelectedItem = rows[0];
-                    ShowSelectedRow(rows[0]);
-                }
-                finally { _loading = false; }
+                await LoadDocumentAsync(id);
                 return true;
             }
             catch (Exception ex)
@@ -218,8 +193,28 @@ namespace SalesManagement_SysDev
             }
         }
 
+        private async Task LoadDocumentAsync(int id)
+        {
+            var rows = await GetWarehousingsAsync(_loginId, new ReceivingFilter { ExactId = id });
+            if (rows.Count == 0)
+                throw new InvalidOperationException("入庫伝票が見つかりません。検索結果を更新して選び直してください。");
+
+            _loading = true;
+            try
+            {
+                ShowDocuments(rows);
+                gridData.SelectedItem = rows[0];
+                ShowSelectedRow(rows[0]);
+            }
+            finally { _loading = false; UpdateButtons(); }
+        }
+
         private void Clear_Click(object sender, RoutedEventArgs e)
-        { if (CanLeave()) ResetInputs(); }
+        {
+            if (!CanLeave()) return;
+            ResetInputs();
+            ShowDocuments(Array.Empty<WarehousingDisplayRow>());
+        }
         private void Data_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading || _restoring || IsBusy) return;
@@ -257,15 +252,18 @@ namespace SalesManagement_SysDev
                 throw new InvalidOperationException("入力IDが変更されています。一覧から対象を選択し直してください。");
             return row;
         }
-        private async Task AfterWriteAsync(string message)
+        private async Task AfterWriteAsync(string message, int? documentId = null)
         {
             ResetInputs();
-            try { await LoadRowsAsync(new ReceivingFilter { State = 0 }, reportEmpty: false); }
-            catch (Exception ex)
+            ShowDocuments(Array.Empty<WarehousingDisplayRow>());
+            if (documentId.HasValue)
             {
-                System.Diagnostics.Debug.WriteLine(ex);
-                ShowDocuments(Array.Empty<WarehousingDisplayRow>());
-                message += "\n保存は完了しましたが一覧の再取得に失敗しました。一覧表示を押してください。";
+                try { await LoadDocumentAsync(documentId.Value); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex);
+                    message += "\n保存は完了しましたが再表示に失敗しました。入庫検索から開き直してください。";
+                }
             }
             MessageBox.Show(message, "完了", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -288,14 +286,9 @@ namespace SalesManagement_SysDev
                 if (row.RawState != 0) throw new InvalidOperationException("状態0の未処理伝票を選択してください。");
                 if (!Ask($"入庫ID：{row.WaID} の商品は倉庫の棚に入りましたか？\nこの入庫の全明細数量を在庫に加算します。\n確定担当者としてログイン社員を記録します。", "入庫確定")) return;
                 await ConfirmWarehousingAsync(_loginId, row.WaID, row.Stamp);
-                await AfterWriteAsync("棚入を確定して在庫数を加算しました。この入庫を再確定することはできません。");
+                await AfterWriteAsync("棚入を確定して在庫数を加算しました。この入庫を再確定することはできません。", row.WaID);
             });
         }
-        private void Delete_Click(object sender, RoutedEventArgs e)
-        {
-            MessageBox.Show("この仕様書では削除機能は定義されていません。記録を残すため「非表示」を使用してください。", "削除", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
 
         private static string ConnectionLabel()
         {
@@ -320,27 +313,6 @@ namespace SalesManagement_SysDev
             return "処理に失敗しました。\n\n" + ConnectionLabel() +
                 "\n\n" + cause.GetType().Name + "：" + detail +
                 "\n\nこのメッセージを選択した状態で Ctrl+C を押すと内容をコピーできます。";
-        }
-
-        private static async Task<string> EmptyResultMessageAsync(int loginId)
-        {
-            using var db = new SalesManagementContext();
-            await CheckPermissionAsync(db, loginId);
-            int total = await db.TWarehousings.CountAsync();
-            int visible = await db.TWarehousings.CountAsync(x => x.WaFlag == 0);
-            int pending = await db.TWarehousings.CountAsync(x => x.WaFlag == 0 && x.WaShelfFlag == 0);
-            int completed = await db.TWarehousings.CountAsync(x => x.WaFlag == 0 && x.WaShelfFlag == 1);
-            int unset = await db.TWarehousings.CountAsync(x => x.WaFlag == 0 && x.WaShelfFlag == null);
-            string hint = total == 0
-                ? "この接続先には入庫データがありません。データを確認したSQL Serverとデータベース名が一致するか確認してください。"
-                : visible == 0
-                    ? "全件が表示対象外です。処理フラグをSQLで確認してください。"
-                    : "入力条件に一致する明細がありません。ID・メーカ・担当者・数量・期間を空欄にし、状態を「すべて」にして検索してください。";
-            return "表示対象：0明細\n\n" + ConnectionLabel() +
-                $"\n\n入庫伝票 全件：{total}件\n表示対象（WaFlag=0）：{visible}件" +
-                $"\n未処理（WaShelfFlag=0）：{pending}件\n処理済（WaShelfFlag=1）：{completed}件" +
-                $"\n状態未設定（NULL）：{unset}件\n\n" + hint +
-                "\n「一覧表示」は未処理（状態0）の伝票だけを表示します。";
         }
 
         #region Database queries and transactions (kept in this code-behind file)

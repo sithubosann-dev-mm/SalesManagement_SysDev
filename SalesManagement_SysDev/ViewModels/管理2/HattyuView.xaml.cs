@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -15,6 +15,18 @@ namespace SalesManagement_SysDev
 {
     public partial class HattyuView : UserControl
     {
+        private void SavePdf_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy || _selected is not { } row || !ReferenceEquals(gridData.SelectedItem, row))
+                return;
+
+            PdfReportExporter.Save(this, "発注伝票", $"発注伝票_{row.HaID}.pdf", gridDetails,
+                ("発注ID", row.HaID.ToString()),
+                ("メーカー", row.Maker),
+                ("発注日", row.HaDate.ToString("yyyy/MM/dd")),
+                ("入庫状態", row.WaWarehouseFlag));
+        }
+
         private readonly int _loginId;
         private bool _initialized, _loading, _restoring;
         private string _baseline = "";
@@ -48,10 +60,8 @@ namespace SalesManagement_SysDev
             if (_loading || _restoring) return;
             bool idle = !IsBusy;
           
-            btnList.IsEnabled = idle;
             btnSearch.IsEnabled = idle;
             btnClear.IsEnabled = idle;
-            btnDelete.IsEnabled = false;
             btnHide.IsEnabled = false;
             cmbMaker.IsEnabled = cmbEmployee.IsEnabled = dpFrom.IsEnabled = _selected == null;
             cmbState.IsEnabled = false;
@@ -104,7 +114,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 await EnsureInitializedAsync();
-                await LoadRowsAsync(new ReceivingFilter(), reportEmpty: false);
+                ShowDocuments(Array.Empty<HattyuDisplayRow>());
             });
         }
         private async Task EnsureInitializedAsync()
@@ -158,23 +168,6 @@ namespace SalesManagement_SysDev
             }
             finally { _loading = false; UpdateButtons(); }
         }
-        private async Task LoadRowsAsync(ReceivingFilter filter, bool reportEmpty = true)
-        {
-            var rows = await GetHattyusAsync(_loginId, filter);
-            _loading = true;
-            try
-            {
-                _selected = null;
-                gridDetails.ItemsSource = null;
-                gridData.SelectedItem = null;
-                ShowDocuments(rows);
-            }
-            finally { _loading = false; UpdateButtons(); }
-            _baseline = FormStamp();
-            if (rows.Count == 0 && reportEmpty)
-                MessageBox.Show(await EmptyResultMessageAsync(_loginId), "表示データの確認",
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-        }
         private void ShowDocuments(IEnumerable<HattyuDisplayRow> rows)
         {
             _documentLines = rows.ToLookup(row => row.HaID);
@@ -183,11 +176,6 @@ namespace SalesManagement_SysDev
             txtResultCount.Text = $"表示件数：{documents.Count} 件";
         }
 
-        private async void List_Click(object sender, RoutedEventArgs e)
-        {
-            if (!CanLeave()) return;
-            await RunAsync(async () => { await EnsureInitializedAsync(); ResetInputs(); await LoadRowsAsync(new ReceivingFilter { State = 0 }); });
-        }
         private void Search_Click(object sender, RoutedEventArgs e)
         {
             if (!CanLeave()) return;
@@ -204,21 +192,7 @@ namespace SalesManagement_SysDev
             try
             {
                 await EnsureInitializedAsync();
-                var rows = await GetHattyusAsync(_loginId, new ReceivingFilter { ExactId = id });
-                if (rows.Count == 0)
-                {
-                    DisplayLoadError = "発注伝票が見つかりません。最新の一覧を表示して選び直してください。";
-                    return false;
-                }
-
-                _loading = true;
-                try
-                {
-                    ShowDocuments(rows);
-                    gridData.SelectedItem = rows[0];
-                    ShowSelectedRow(rows[0]);
-                }
-                finally { _loading = false; }
+                await LoadDocumentAsync(id);
                 return true;
             }
             catch (Exception ex)
@@ -235,8 +209,28 @@ namespace SalesManagement_SysDev
             }
         }
 
+        private async Task LoadDocumentAsync(int id)
+        {
+            var rows = await GetHattyusAsync(_loginId, new ReceivingFilter { ExactId = id });
+            if (rows.Count == 0)
+                throw new InvalidOperationException("発注伝票が見つかりません。検索結果を更新して選び直してください。");
+
+            _loading = true;
+            try
+            {
+                ShowDocuments(rows);
+                gridData.SelectedItem = rows[0];
+                ShowSelectedRow(rows[0]);
+            }
+            finally { _loading = false; UpdateButtons(); }
+        }
+
         private void Clear_Click(object sender, RoutedEventArgs e)
-        { if (CanLeave()) ResetInputs(); }
+        {
+            if (!CanLeave()) return;
+            ResetInputs();
+            ShowDocuments(Array.Empty<HattyuDisplayRow>());
+        }
         private void Data_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_loading || _restoring || IsBusy) return;
@@ -274,15 +268,18 @@ namespace SalesManagement_SysDev
                 throw new InvalidOperationException("入力IDが変更されています。一覧から対象を選択し直してください。");
             return row;
         }
-        private async Task AfterWriteAsync(string message)
+        private async Task AfterWriteAsync(string message, int? documentId = null)
         {
             ResetInputs();
-            try { await LoadRowsAsync(new ReceivingFilter { State = 0 }, reportEmpty: false); }
-            catch (Exception ex)
+            ShowDocuments(Array.Empty<HattyuDisplayRow>());
+            if (documentId.HasValue)
             {
-                System.Diagnostics.Debug.WriteLine(ex);
-                ShowDocuments(Array.Empty<HattyuDisplayRow>());
-                message += "\n保存は完了しましたが一覧の再取得に失敗しました。一覧表示を押してください。";
+                try { await LoadDocumentAsync(documentId.Value); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex);
+                    message += "\n保存は完了しましたが再表示に失敗しました。発注検索から開き直してください。";
+                }
             }
             MessageBox.Show(message, "完了", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -305,12 +302,8 @@ namespace SalesManagement_SysDev
                 if (row.RawState != 0) throw new InvalidOperationException("状態0の未処理伝票を選択してください。");
                 if (!Ask($"発注ID：{row.HaID} の商品は物流倉庫に入庫しましたか？\nこの発注の全明細から入庫伝票を作成します。\n在庫数は入庫画面で棚入確定するまで増えません。", "発注確定")) return;
                 int waId = await ConfirmHattyuAsync(_loginId, row.HaID, row.Stamp);
-                await AfterWriteAsync($"発注を確定しました。入庫ID：{waId} を作成しました。入庫管理で棚入確定してください。");
+                await AfterWriteAsync($"発注を確定しました。入庫ID：{waId} を作成しました。入庫管理で棚入確定してください。", row.HaID);
             });
-        }
-        private void Delete_Click(object sender, RoutedEventArgs e)
-        {
-            MessageBox.Show("この仕様書では削除機能は定義されていません。記録を残すため「非表示」を使用してください。", "削除", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         private async void Register_Click(object sender, RoutedEventArgs e)
         {
@@ -326,7 +319,7 @@ namespace SalesManagement_SysDev
                 if ((cmbState.SelectedItem as ReceivingState)?.Value != 0) throw new InvalidOperationException("新規登録は状態「未入庫」で行ってください。");
                 if (!Ask($"メーカID：{maker}、商品ID：{product}、数量：{quantity}\nこの内容で新規発注を登録しますか？\n在庫数は変更しません。", "発注登録")) return;
                 int id = await RegisterHattyuAsync(_loginId, maker, employee, date, product, quantity);
-                await AfterWriteAsync($"発注ID：{id} を登録しました。商品が到着したら発注確定してください。");
+                await AfterWriteAsync($"発注ID：{id} を登録しました。商品が到着したら発注確定してください。", id);
             });
         }
 
@@ -354,27 +347,6 @@ namespace SalesManagement_SysDev
             return "処理に失敗しました。\n\n" + ConnectionLabel() +
                 "\n\n" + cause.GetType().Name + "：" + detail +
                 "\n\nこのメッセージを選択した状態で Ctrl+C を押すと内容をコピーできます。";
-        }
-
-        private static async Task<string> EmptyResultMessageAsync(int loginId)
-        {
-            using var db = new SalesManagementContext();
-            await CheckPermissionAsync(db, loginId);
-            int total = await db.THattyus.CountAsync();
-            int visible = await db.THattyus.CountAsync(x => x.HaFlag == 0);
-            int pending = await db.THattyus.CountAsync(x => x.HaFlag == 0 && x.WaWarehouseFlag == 0);
-            int completed = await db.THattyus.CountAsync(x => x.HaFlag == 0 && x.WaWarehouseFlag == 1);
-            int unset = await db.THattyus.CountAsync(x => x.HaFlag == 0 && x.WaWarehouseFlag == null);
-            string hint = total == 0
-                ? "この接続先には発注データがありません。データを確認したSQL Serverとデータベース名が一致するか確認してください。"
-                : visible == 0
-                    ? "全件が表示対象外です。処理フラグをSQLで確認してください。"
-                    : "入力条件に一致する明細がありません。ID・メーカ・担当者・数量・期間を空欄にし、状態を「すべて」にして検索してください。";
-            return "表示対象：0明細\n\n" + ConnectionLabel() +
-                $"\n\n発注伝票 全件：{total}件\n表示対象（HaFlag=0）：{visible}件" +
-                $"\n未処理（WaWarehouseFlag=0）：{pending}件\n処理済（WaWarehouseFlag=1）：{completed}件" +
-                $"\n状態未設定（NULL）：{unset}件\n\n" + hint +
-                "\n「一覧表示」は未処理（状態0）の伝票だけを表示します。";
         }
 
         #region Database queries and transactions (kept in this code-behind file)

@@ -241,7 +241,7 @@
                     </Grid.ColumnDefinitions>
                     <WrapPanel Margin="0,0,0,4">
                         <Button Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" IsEnabled="False" ToolTip="この処理は準備中です。今回の接続範囲は出庫の表示・検索です。" ToolTipService.ShowOnDisabled="True"/>
-                        <Button x:Name="btnConfirm" Content="出庫確定（入荷へ）" Style="{StaticResource EmployeeButtonStyle}" Margin="0,0,10,6" IsEnabled="False" Click="Confirm_Click"/>
+                        <Button x:Name="btnConfirm" Content="出庫確定（入荷へ）" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" IsEnabled="False" Click="Confirm_Click"/>
                         <Button Content="クリア" Click="Clear_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6"/>
                     </WrapPanel>
                     <TextBlock Text="合計：—" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" x:Name="txtDetailTotal" Grid.Column="1"/>

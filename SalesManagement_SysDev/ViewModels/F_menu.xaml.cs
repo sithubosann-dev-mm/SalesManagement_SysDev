@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Globalization;
@@ -26,13 +26,7 @@ namespace SalesManagement_SysDev
         {
             InitializeComponent();
             _employee = employee;
-            _role = employee.Po?.PoName?.Trim() switch
-            {
-                "管理者" => "管理者",
-                "営業" or "営業担当" => "営業担当",
-                "物流" or "物流担当" => "物流担当",
-                _ => ""
-            };
+            _role = HiddenRecordService.NormalizeRole(employee.Po?.PoName);
             if (_role == "" || employee.EmFlag != 0)
                 throw new InvalidOperationException("利用可能な社員・役職ではありません。");
             txtEmployeeInfo.Text = $"社員ID：{employee.EmId}　社員名：{employee.EmName}　役職：{_role}";
@@ -45,6 +39,8 @@ namespace SalesManagement_SysDev
             foreach (string name in _masters) AddMenu(name, panelMaster);
             AddNavigationHeading("業務管理");
             foreach (string name in _business) AddMenu(name, panelBusiness);
+            AddNavigationHeading("その他");
+            AddMenu("非表示一覧", panelOther);
             Closing += Menu_Closing;
             Closed += Menu_Closed;
             UpdateClock();
@@ -70,18 +66,9 @@ namespace SalesManagement_SysDev
             Closed -= Menu_Closed;
         }
 
-        private bool CanAccess(string name)
-        {
-            bool knownScreen = Array.IndexOf(_masters, name) >= 0 || Array.IndexOf(_business, name) >= 0;
-            if (!knownScreen) return false;
-            return _role switch
-            {
-                "管理者" => true,
-                "営業担当" => name is "顧客管理" or "受注管理" or "注文管理" or "入荷管理" or "出荷管理" or "売上管理",
-                "物流担当" => name is "商品管理" or "在庫管理" or "出庫管理" or "発注管理" or "入庫管理",
-                _ => false
-            };
-        }
+        private bool CanAccess(string name) => name == "非表示一覧"
+            ? _role.Length != 0
+            : HiddenRecordService.CanAccess(_role, name);
 
         private void AddNavigationHeading(string title)
         {
@@ -108,6 +95,11 @@ namespace SalesManagement_SysDev
 
         private bool CanLeaveScreen()
         {
+            if (screenHost.Content is HiddenRecordsView hidden && hidden.IsBusy)
+            {
+                MessageBox.Show("処理が終わるまでお待ちください。");
+                return false;
+            }
             if (screenHost.Content is SaleView sale) return sale.CanLeave();
             if (screenHost.Content is SaleSearchView saleSearch) return saleSearch.CanLeave();
             if (screenHost.Content is ShipmentView shipment) return shipment.CanLeave();
@@ -143,7 +135,8 @@ namespace SalesManagement_SysDev
                 return;
             }
             
-            if ((name == "注文管理" && screenHost.Content is ChumonView) ||
+            if ((name == "非表示一覧" && screenHost.Content is HiddenRecordsView) ||
+                (name == "注文管理" && screenHost.Content is ChumonView) ||
                 (name == "出庫管理" && screenHost.Content is SyukkoView) ||
                 (name == "入荷管理" && screenHost.Content is ArrivalView) ||
                 (name == "出荷管理" && screenHost.Content is ShipmentView) ||
@@ -156,7 +149,11 @@ namespace SalesManagement_SysDev
                 (name == "社員管理" && screenHost.Content is EmployeeView) ||
                 (name == "顧客管理" && screenHost.Content is ClientView)) return;
             if (!CanLeaveScreen()) return;
-            if (name == "発注管理")
+            if (name == "非表示一覧")
+            {
+                screenHost.Content = new HiddenRecordsView(_employee.EmId);
+            }
+            else if (name == "発注管理")
             {
                 var view = new HattyuView(_employee.EmId);
                 view.SearchRequested += (_, _) => OpenHattyuSearch(view);
@@ -641,7 +638,8 @@ namespace SalesManagement_SysDev
 
         private void btnLogout_Click(object sender, RoutedEventArgs e)
         {
-            if ((screenHost.Content is SaleView sale && sale.IsBusy) ||
+            if ((screenHost.Content is HiddenRecordsView hidden && hidden.IsBusy) ||
+                (screenHost.Content is SaleView sale && sale.IsBusy) ||
                 (screenHost.Content is SaleSearchView saleSearch && saleSearch.IsBusy) ||
                 (screenHost.Content is ShipmentView shipment && shipment.IsBusy) ||
                 (screenHost.Content is ShipmentSearchView shipmentSearch && shipmentSearch.IsBusy) ||

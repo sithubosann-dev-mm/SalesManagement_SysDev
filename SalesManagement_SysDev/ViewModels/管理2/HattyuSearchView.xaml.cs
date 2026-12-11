@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Filter = SalesManagement_SysDev.HattyuView.ReceivingFilter;
 using State = SalesManagement_SysDev.HattyuView.ReceivingState;
 using Row = SalesManagement_SysDev.HattyuView.HattyuDisplayRow;
@@ -84,7 +85,9 @@ namespace SalesManagement_SysDev
         {
             var rows = await HattyuView.GetHattyusAsync(_loginId, filter);
             gridData.ItemsSource = rows;
-            gridData.SelectedItem = null;
+            gridData.SelectedIndex = rows.Count > 0 ? 0 : -1;
+            if (rows.Count > 0)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FocusSelectedResult));
             txtResultCount.Text = rows.Count == 0 ? "該当する伝票がありません。" : $"表示件数：{rows.Count} 明細";
         }
 
@@ -141,6 +144,25 @@ namespace SalesManagement_SysDev
         {
             if (gridData.SelectedItem is not Row row || DisplayRequested is not { } display) return;
             await RunAsync(async () => { await display(row.HaID); });
+        }
+
+        private void FocusSelectedResult()
+        {
+            if (!IsLoaded || IsBusy || gridData.SelectedItem is not object selectedRow ||
+                gridData.Columns.Count == 0)
+                return;
+
+            var column = gridData.Columns[0];
+            gridData.ScrollIntoView(selectedRow, column);
+            gridData.UpdateLayout();
+            gridData.CurrentCell = new DataGridCellInfo(selectedRow, column);
+
+            DependencyObject? cellContent = column.GetCellContent(selectedRow);
+            while (cellContent != null && cellContent is not DataGridCell)
+                cellContent = System.Windows.Media.VisualTreeHelper.GetParent(cellContent);
+
+            if (cellContent is DataGridCell cell)
+                Keyboard.Focus(cell);
         }
     }
 }
