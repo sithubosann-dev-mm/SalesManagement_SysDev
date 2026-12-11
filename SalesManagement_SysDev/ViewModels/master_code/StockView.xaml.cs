@@ -15,6 +15,7 @@ namespace SalesManagement_SysDev
     public partial class StockView : UserControl
     {
         private readonly int _employeeId;
+        private readonly HashSet<int> _updatedStockIds = new();
         private readonly SimpleStockData _service = new();
         private readonly SimpleStockDialogs _dialogs = new();
         private bool _initialized, _loading, _restoring;
@@ -48,7 +49,7 @@ namespace SalesManagement_SysDev
         private void RefreshButtons()
         {
             btnUpdate.IsEnabled = btnHide.IsEnabled = IsIdle && _snapshot != null;
-            btnClear.IsEnabled = btnList.IsEnabled = btnOpenSearch.IsEnabled = IsIdle;
+            btnClear.IsEnabled = btnOpenSearch.IsEnabled = IsIdle;
             btnConfirm.IsEnabled = IsIdle && _pending != SimpleStockAction.None;
         }
         private void ShowSelection()
@@ -58,7 +59,7 @@ namespace SalesManagement_SysDev
             txtProductName.Text = _snapshot?.Row.ProductName ?? "";
             txtSafety.Text = _snapshot?.Row.SafetyStock.ToString() ?? "—";
             txtCurrentQuantity.Text = _snapshot?.Row.Quantity.ToString() ?? "—";
-            txtMode.Text = _snapshot == null ? "一覧から更新する在庫を選択してください。" : $"在庫ID：{_snapshot.Row.Id} を選択しています。";
+            txtMode.Text = _snapshot == null ? "検索画面から更新する在庫を選択してください。" : $"在庫ID：{_snapshot.Row.Id} を選択しています。";
             RefreshButtons();
         }
         private async Task<bool> RunAsync(Func<Task> action)
@@ -94,7 +95,10 @@ namespace SalesManagement_SysDev
             await RunAsync(async () => { await LoadRowsAsync(); _initialized = true; ResetForm(); });
         }
         private async Task LoadRowsAsync()
-        { Stocks = await _service.GetRowsAsync(_employeeId); Message = $"{Stocks.Count}件を表示しています。"; }
+        {
+            Stocks = await _service.GetRowsAsync(_employeeId, stockIds: _updatedStockIds.ToArray());
+            Message = $"{Stocks.Count}件を表示しています。";
+        }
         private async Task LoadForEditAsync(int id)
         {
             var snapshot = await _service.GetStockAsync(_employeeId, id);
@@ -119,9 +123,9 @@ namespace SalesManagement_SysDev
             EditLoadError = ""; if (!CanLeave()) return false;
             bool opened = await RunAsync(async () =>
             {
-                await LoadRowsAsync();
-                var row = Stocks.SingleOrDefault(x => x.Id == stockId) ?? throw new InvalidOperationException("在庫が見つかりません。");
-                await LoadForEditAsync(stockId); SelectedStock = row; _initialized = true;
+                await LoadForEditAsync(stockId);
+                SelectedStock = Stocks.SingleOrDefault(x => x.Id == stockId);
+                _initialized = true;
             });
             if (!opened) { EditLoadError = Message; ResetForm(); Message = EditLoadError; }
             return opened;
@@ -153,27 +157,29 @@ namespace SalesManagement_SysDev
                     ? $"在庫ID：{snapshot.Row.Id}（{snapshot.Row.ProductName}）\n在庫数を {snapshot.Row.Quantity} → {quantity} に更新しますか？\n入出庫処理ではなく、在庫数を直接訂正します。"
                     : $"在庫ID：{snapshot.Row.Id} を非表示にしますか？\n在庫管理フラグを0から2に変更します。在庫数は変更しません。\n入力中の在庫数は保存しません。";
                 if (!_dialogs.Confirm(question, label + "の確認")) { Message = label + "をキャンセルしました。"; return; }
-                if (action == SimpleStockAction.Update) await _service.UpdateAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp, quantity);
-                else await _service.HideAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp);
+                if (action == SimpleStockAction.Update)
+                {
+                    await _service.UpdateAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp, quantity);
+                    _updatedStockIds.Add(snapshot.Row.Id);
+                }
+                else
+                {
+                    await _service.HideAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp);
+                    _updatedStockIds.Remove(snapshot.Row.Id);
+                }
                 string success = $"在庫ID：{snapshot.Row.Id} を{label}しました。";
                 ResetForm();
                 try { await LoadRowsAsync(); Message = success; }
-                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); Stocks = new(); Message = success + " 一覧の再取得に失敗しました。一覧表示を押してください。"; }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); Stocks = new(); Message = success + " 一覧の再取得に失敗しました。検索画面で結果を確認してください。"; }
             });
         }
         private void Clear() { if (!CanLeave()) return; ResetForm(); Message = "入力と選択をクリアしました。"; }
-        private async Task ListAsync()
-        {
-            if (!CanLeave()) return;
-            await RunAsync(async () => { ResetForm(); await LoadRowsAsync(); _initialized = true; });
-        }
         private void OpenSearch()
         { if (!CanLeave()) return; ResetForm(); SearchRequested?.Invoke(this, EventArgs.Empty); }
         private void Update_Click(object sender, RoutedEventArgs e) => Stage(SimpleStockAction.Update);
         private void Hide_Click(object sender, RoutedEventArgs e) => Stage(SimpleStockAction.Hide);
         private void Clear_Click(object sender, RoutedEventArgs e) => Clear();
         private void OpenSearch_Click(object sender, RoutedEventArgs e) => OpenSearch();
-        private async void List_Click(object sender, RoutedEventArgs e) => await ListAsync();
         private async void Confirm_Click(object sender, RoutedEventArgs e) => await ConfirmAsync();
         private async void Stocks_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -242,13 +248,16 @@ namespace SalesManagement_SysDev.ViewModels.master_code
         private static string Stamp(TStock stock) => JsonSerializer.Serialize(new
         { stock.StId, stock.PrId, stock.StQuantity, stock.StFlag });
 
-        public async Task<List<SimpleStockRow>> GetRowsAsync(int employeeId, SimpleStockFilter? filter = null)
+        public async Task<List<SimpleStockRow>> GetRowsAsync(
+            int employeeId, SimpleStockFilter? filter = null, int[]? stockIds = null)
         {
             filter ??= new SimpleStockFilter(); filter.Validate();
             using var db = new SalesManagementContext();
             await CheckPermissionAsync(db, employeeId);
             // A hidden product may still have real inventory. Filter the stock flag only.
+            if (stockIds is { Length: 0 }) return new List<SimpleStockRow>();
             var query = db.TStocks.AsNoTracking().Where(x => x.StFlag == 0);
+            if (stockIds != null) query = query.Where(x => stockIds.Contains(x.StId));
             if (filter.StockIdPrefix != "") query = query.Where(x => x.StId.ToString().StartsWith(filter.StockIdPrefix));
             if (filter.ProductIdPrefix != "") query = query.Where(x => x.PrId.ToString().StartsWith(filter.ProductIdPrefix));
             if (filter.ProductName != "") query = query.Where(x => x.Pr.PrName.Contains(filter.ProductName));
@@ -256,8 +265,12 @@ namespace SalesManagement_SysDev.ViewModels.master_code
             if (filter.MaxQuantity.HasValue) query = query.Where(x => x.StQuantity <= filter.MaxQuantity.Value);
             return await query.OrderBy(x => x.StId).Select(x => new SimpleStockRow
             {
-                Id = x.StId, ProductId = x.PrId, ProductName = x.Pr.PrName, Quantity = x.StQuantity,
-                SafetyStock = x.Pr.PrSafetyStock, ProductFlag = x.Pr.PrFlag
+                Id = x.StId,
+                ProductId = x.PrId,
+                ProductName = x.Pr.PrName,
+                Quantity = x.StQuantity,
+                SafetyStock = x.Pr.PrSafetyStock,
+                ProductFlag = x.Pr.PrFlag
             }).ToListAsync();
         }
         public async Task<SimpleStockSnapshot> GetStockAsync(int employeeId, int stockId)
@@ -271,8 +284,12 @@ namespace SalesManagement_SysDev.ViewModels.master_code
             {
                 Row = new SimpleStockRow
                 {
-                    Id = stock.StId, ProductId = stock.PrId, ProductName = stock.Pr.PrName,
-                    Quantity = stock.StQuantity, SafetyStock = stock.Pr.PrSafetyStock, ProductFlag = stock.Pr.PrFlag
+                    Id = stock.StId,
+                    ProductId = stock.PrId,
+                    ProductName = stock.Pr.PrName,
+                    Quantity = stock.StQuantity,
+                    SafetyStock = stock.Pr.PrSafetyStock,
+                    ProductFlag = stock.Pr.PrFlag
                 },
                 Stamp = Stamp(stock)
             };
@@ -292,7 +309,6 @@ namespace SalesManagement_SysDev.ViewModels.master_code
             using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             await CheckPermissionAsync(db, employeeId);
             var stock = await GetForWriteAsync(db, stockId, expectedStamp);
-            // Absolute correction: does not create receiving/shipping/sales records.
             stock.StQuantity = quantity;
             await db.SaveChangesAsync(); await tx.CommitAsync();
         }

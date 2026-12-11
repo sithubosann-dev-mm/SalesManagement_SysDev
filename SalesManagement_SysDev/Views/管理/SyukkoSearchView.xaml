@@ -45,33 +45,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style TargetType="PasswordBox">
-            <Setter Property="MinHeight" Value="40"/>
-            <Setter Property="Padding" Value="10,7"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="Foreground" Value="#123D54"/>
-            <Setter Property="BorderBrush" Value="#CBDCE5"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="PasswordBox">
-                        <Border x:Name="PasswordBorder" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="PasswordBorder" Property="BorderBrush" Value="#10858D"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="PasswordBorder" Property="Background" Value="#EDF3F6"/>
-                                <Setter TargetName="PasswordBorder" Property="Opacity" Value="0.55"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <Style TargetType="ComboBox">
             <Setter Property="MinHeight" Value="40"/>
             <Setter Property="Padding" Value="10,7"/>
@@ -130,26 +103,6 @@
             <Setter Property="Foreground" Value="#087880"/>
             <Setter Property="BorderBrush" Value="#A8CDD2"/>
         </Style>
-        <Style x:Key="RegisterButtonStyle" TargetType="Button" BasedOn="{StaticResource EmployeeButtonStyle}">
-            <Setter Property="IsEnabled" Value="False"/>
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding SelectedItem, ElementName=gridSyukkos}" Value="{x:Null}">
-                    <Setter Property="IsEnabled" Value="True"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="UpdateButtonStyle" TargetType="Button" BasedOn="{StaticResource OutlineButtonStyle}">
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding SelectedItem, ElementName=gridSyukkos}" Value="{x:Null}">
-                    <Setter Property="IsEnabled" Value="False"/>
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="HideButtonStyle" TargetType="Button" BasedOn="{StaticResource UpdateButtonStyle}">
-            <Setter Property="Background" Value="#FFF8F8"/>
-            <Setter Property="Foreground" Value="#B54D56"/>
-            <Setter Property="BorderBrush" Value="#E5BDC2"/>
-        </Style>
         <Style x:Key="ClearButtonStyle" TargetType="Button" BasedOn="{StaticResource EmployeeButtonStyle}">
             <Setter Property="Background" Value="#EFF3F6"/>
             <Setter Property="Foreground" Value="#526D7D"/>
@@ -178,6 +131,9 @@
                 </Setter.Value>
             </Setter>
             <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                    <Setter Property="Background" Value="#EDF6F7"/>
+                </DataTrigger>
                 <Trigger Property="IsSelected" Value="True">
                     <Setter Property="Background" Value="#D9ECEF"/>
                     <Setter Property="Foreground" Value="#123D54"/>
@@ -195,6 +151,22 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="Background" Value="White"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="RowBackground" Value="White"/>
+            <Setter Property="AlternatingRowBackground" Value="#F8FAFC"/>
+            <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#E7EEF2"/>
+            <Setter Property="CanUserReorderColumns" Value="False"/>
+        </Style>
     </UserControl.Resources>
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -210,7 +182,7 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="出庫検索" FontSize="26" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="← 出庫管理へ" Style="{StaticResource EmployeeButtonStyle}" Click="Back_Click"/>
+                    <Button Grid.Column="1" Content="← 出庫管理へ戻る" Style="{StaticResource EmployeeButtonStyle}" Click="Back_Click"/>
                 </Grid>
                 <Border Style="{StaticResource CardStyle}" Padding="20,16">
                     <StackPanel>
@@ -249,8 +221,11 @@
                                 <TextBlock Text="出庫日（終了）" Style="{StaticResource FieldLabelStyle}"/>
                                 <DatePicker x:Name="dpTo"/>
                             </StackPanel>
-                            <Button Content="検索" VerticalAlignment="Bottom" Style="{StaticResource EmployeeButtonStyle}" Click="Search_Click" Margin="0,0,10,8"/>
-                            <Button Content="一覧表示" VerticalAlignment="Bottom" Style="{StaticResource OutlineButtonStyle}" Click="List_Click" Margin="0,0,0,8"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Button Content="検索" Style="{StaticResource EmployeeButtonStyle}" Click="Search_Click" Margin="0,0,10,8"/>
+                            <Button Content="全件表示" Style="{StaticResource OutlineButtonStyle}" Click="List_Click" Margin="0,0,10,8"/>
+                            <Button x:Name="btnDisplay" Content="選択した出庫を開く" Style="{StaticResource OutlineButtonStyle}" Click="Display_Click" IsEnabled="False" Margin="0,0,10,8"/>
                         </WrapPanel>
                         <TextBlock Text="空欄・未選択の条件は指定なしです。検索結果を選択して出庫管理で明細を確認できます。" Foreground="#718894" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
@@ -271,7 +246,6 @@
                     <TextBlock Text="検索結果" FontSize="16" FontWeight="SemiBold"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock FontSize="12" Foreground="#718894" VerticalAlignment="Center" Margin="0,0,14,0" Text="{Binding Items.Count, ElementName=gridSyukkos, StringFormat='表示件数：{0}件'}"/>
-                        <Button x:Name="btnDisplay" Content="選択した出庫を表示" Style="{StaticResource EmployeeButtonStyle}" Click="Display_Click" IsEnabled="False"/>
                     </StackPanel>
                 </Grid>
                 <DataGrid x:Name="gridSyukkos" Grid.Row="1" MinHeight="60" Margin="1,0,1,8" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="True" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column" MouseDoubleClick="Syukkos_MouseDoubleClick" BorderThickness="0" Background="White" RowBackground="White" AlternatingRowBackground="#F8FAFC" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E7EEF2" EnableRowVirtualization="True" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="Syukkos_SelectionChanged">

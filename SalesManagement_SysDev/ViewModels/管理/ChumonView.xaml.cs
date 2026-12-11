@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Data;
 using System.Linq;
 using System.Text.Json;
@@ -14,7 +13,7 @@ namespace SalesManagement_SysDev
     public partial class ChumonView : UserControl
     {
         private readonly int _loginEmployeeId;
-        private bool _initialized, _changingSelection;
+        private bool _changingSelection;
         public event EventHandler? SearchRequested;
         public event Func<int, Task>? SyukkoRequested;
         public bool IsBusy { get; private set; }
@@ -52,27 +51,6 @@ namespace SalesManagement_SysDev
             finally { IsBusy = false; mainPanel.IsEnabled = true; }
         }
 
-        private async void View_Loaded(object sender, RoutedEventArgs e)
-        {
-            if (_initialized || DesignerProperties.GetIsInDesignMode(this)) return;
-            await ReloadAsync();
-        }
-
-        private async Task ReloadAsync()
-        {
-            int? selectedId = (gridChumons.SelectedItem as ChumonRow)?.Id;
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                var rows = await ReadRowsAsync(db, _loginEmployeeId, new ChumonFilter());
-                BindRows(rows, selectedId);
-                _initialized = true;
-                txtMessage.Text = rows.Count == 0
-                    ? "表示対象の注文は0件です。受注管理で受注確定が完了しているか、同じDBに接続しているか確認してください。" + ConnectionLabel()
-                    : $"{rows.Count}件の注文をDBから取得しました。受注確定で作成された注文と商品明細を確認できます。";
-            });
-        }
-
         public async Task<bool> OpenChumonAsync(int id)
         {
             return await RunAsync(async () =>
@@ -82,8 +60,7 @@ namespace SalesManagement_SysDev
                 if (rows.Count == 0)
                     throw new InvalidOperationException("対象の注文は存在しないか、非表示になっています。検索結果を更新してください。");
                 BindRows(rows, id);
-                _initialized = true;
-                txtMessage.Text = $"注文ID：{id} をDBから再取得しました。「一覧表示」で全件に戻れます。";
+                txtMessage.Text = $"注文ID：{id} を表示しています。";
             });
         }
 
@@ -118,7 +95,12 @@ namespace SalesManagement_SysDev
 
         private void Chumons_SelectionChanged(object sender, SelectionChangedEventArgs e)
         { if (!_changingSelection) UpdateDetails(); }
-        private async void List_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
+        private void Clear_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy) return;
+            BindRows(new List<ChumonRow>(), null);
+            txtMessage.Text = "注文検索で表示する注文を選択してください。";
+        }
         private void ShowSearch_Click(object sender, RoutedEventArgs e)
         { if (!IsBusy) SearchRequested?.Invoke(this, EventArgs.Empty); }
 
@@ -138,21 +120,20 @@ namespace SalesManagement_SysDev
                 try
                 {
                     using var db = new SalesManagementContext();
-                    var rows = await ReadRowsAsync(db, _loginEmployeeId, new ChumonFilter());
+                    var rows = await ReadRowsAsync(db, _loginEmployeeId, new ChumonFilter { ExactId = row.Id });
                     BindRows(rows, row.Id);
-                    _initialized = true;
                     txtMessage.Text = saved;
                 }
                 catch (Exception ex)
                 {
                     System.Diagnostics.Debug.WriteLine(ex);
                     BindRows(new List<ChumonRow>(), null);
-                    txtMessage.Text = saved + "\n一覧の再取得に失敗しました。「一覧表示」で更新してください。";
+                    txtMessage.Text = saved + "\n一覧の再取得に失敗しました。注文検索から開き直してください。";
                 }
             }, "注文を確定しています…");
             if (!completed)
             {
-                txtMessage.Text += "\n再操作の前に「一覧表示」で注文状態と出庫伝票を確認してください。";
+                txtMessage.Text += "\n再操作の前に注文検索で注文状態を確認し、出庫管理で出庫伝票を確認してください。";
                 return;
             }
             var handler = SyukkoRequested;

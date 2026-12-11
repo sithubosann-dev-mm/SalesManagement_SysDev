@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Data;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,7 +12,7 @@ namespace SalesManagement_SysDev
     public partial class ArrivalView : UserControl
     {
         private readonly int _loginEmployeeId;
-        private bool _initialized, _changingSelection;
+        private bool _changingSelection;
         public event EventHandler? SearchRequested;
         public bool IsBusy { get; private set; }
         public string DisplayLoadError { get; private set; } = "";
@@ -50,27 +49,6 @@ namespace SalesManagement_SysDev
             finally { IsBusy = false; mainPanel.IsEnabled = true; UpdateActions(); }
         }
 
-        private async void View_Loaded(object sender, RoutedEventArgs e)
-        {
-            if (_initialized || DesignerProperties.GetIsInDesignMode(this)) return;
-            await ReloadAsync();
-        }
-
-        private async Task ReloadAsync()
-        {
-            int? selectedId = (gridArrivals.SelectedItem as ArrivalRow)?.Id;
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                var rows = await ReadRowsAsync(db, _loginEmployeeId, new ArrivalFilter());
-                BindRows(rows, selectedId);
-                _initialized = true;
-                txtMessage.Text = rows.Count == 0
-                    ? "表示対象の入荷は0件です。出庫管理で出庫確定が完了しているか確認してください。" + ConnectionLabel()
-                    : $"{rows.Count}件の入荷をDBから取得しました。出庫確定で作成された入荷と商品明細を確認できます。";
-            });
-        }
-
         public async Task<bool> OpenArrivalAsync(int id)
         {
             return await RunAsync(async () =>
@@ -80,8 +58,7 @@ namespace SalesManagement_SysDev
                 if (rows.Count == 0)
                     throw new InvalidOperationException("対象の入荷は存在しないか、非表示になっています。検索結果を更新してください。");
                 BindRows(rows, id);
-                _initialized = true;
-                txtMessage.Text = $"入荷ID：{id} をDBから再取得しました。「一覧表示」で全件に戻れます。";
+                txtMessage.Text = $"入荷ID：{id} をDBから再取得しました。";
             });
         }
 
@@ -117,7 +94,12 @@ namespace SalesManagement_SysDev
 
         private void Arrivals_SelectionChanged(object sender, SelectionChangedEventArgs e)
         { if (!_changingSelection) UpdateDetails(); }
-        private async void List_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
+        private void Clear_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy) return;
+            BindRows(new List<ArrivalRow>(), null);
+            txtMessage.Text = "入荷検索で表示する伝票を選択してください。";
+        }
         private void ShowSearch_Click(object sender, RoutedEventArgs e)
         { if (!IsBusy) SearchRequested?.Invoke(this, EventArgs.Empty); }
 
@@ -145,7 +127,7 @@ namespace SalesManagement_SysDev
                     var arrival = await db.TArrivals.Include(x => x.TArrivalDetails)
                         .SingleOrDefaultAsync(x => x.ArId == id);
                     if (arrival == null || arrival.ArFlag != 0 || arrival.ArStateFlag != 0)
-                        throw new InvalidOperationException("対象は更新済み、非表示、または未確定ではありません。一覧を更新してください。");
+                        throw new InvalidOperationException("対象は更新済み、非表示、または未確定ではありません。入荷検索から開き直してください。");
                     if (arrival.TArrivalDetails.Count == 0 || arrival.TArrivalDetails.Any(d =>
                         !d.PrId.HasValue || d.PrId.Value <= 0 || !d.ArQuantity.HasValue || d.ArQuantity.Value <= 0))
                         throw new InvalidOperationException("商品または数量が不正な入荷明細があります。元データを確認してください。");
@@ -191,7 +173,7 @@ namespace SalesManagement_SysDev
                     using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
                     var arrival = await db.TArrivals.SingleOrDefaultAsync(x => x.ArId == id);
                     if (arrival == null || arrival.ArFlag != 0 || arrival.ArStateFlag != 0)
-                        throw new InvalidOperationException("対象は更新済みです。一覧を更新してください。");
+                        throw new InvalidOperationException("対象は更新済みです。入荷検索から開き直してください。");
                     if (await db.TShipments.AnyAsync(x => x.OrId == arrival.OrId))
                         throw new InvalidOperationException("既に出荷伝票が存在するため、非表示にできません。");
                     arrival.ArFlag = 1;
@@ -208,15 +190,21 @@ namespace SalesManagement_SysDev
             
             gridArrivals.ItemsSource = null;
             UpdateDetails();
+            if (!selectedId.HasValue)
+            {
+                txtMessage.Text = success;
+                return;
+            }
+
             try
             {
                 using var db = new SalesManagementContext();
-                BindRows(await ReadRowsAsync(db, _loginEmployeeId, new ArrivalFilter()), selectedId);
+                BindRows(await ReadRowsAsync(db, _loginEmployeeId, new ArrivalFilter { ExactId = selectedId.Value }), selectedId);
                 txtMessage.Text = success;
             }
             catch (Exception ex)
             {
-                txtMessage.Text = success + "\n保存は完了しています。一覧の再表示に失敗しました。「一覧表示」で更新してください。\n" + ReadError(ex);
+                txtMessage.Text = success + "\n保存は完了しています。一覧の再表示に失敗しました。入荷検索から開き直してください。\n" + ReadError(ex);
             }
         }
 

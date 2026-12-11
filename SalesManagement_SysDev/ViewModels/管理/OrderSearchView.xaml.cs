@@ -1,9 +1,11 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.EntityFrameworkCore;
 
 namespace SalesManagement_SysDev
@@ -20,6 +22,7 @@ namespace SalesManagement_SysDev
         {
             InitializeComponent();
             _loginEmployeeId = loginEmployeeId;
+            RefreshButtons();
         }
 
         public bool CanLeave()
@@ -27,15 +30,6 @@ namespace SalesManagement_SysDev
             if (!IsBusy) return true;
             MessageBox.Show("処理が終わるまでお待ちください。");
             return false;
-        }
-
-        private async Task CheckPermissionAsync(SalesManagementContext db)
-        {
-            bool allowed = await db.MEmployees.AsNoTracking().AnyAsync(x =>
-                x.EmId == _loginEmployeeId && x.EmFlag == 0 &&
-                (x.Po.PoName == "管理者" || x.Po.PoName == "営業" || x.Po.PoName == "営業担当"));
-            if (!allowed)
-                throw new InvalidOperationException("受注検索を利用する権限がありません。再ログインしてください。");
         }
 
         private async Task RunAsync(Func<Task> action)
@@ -58,7 +52,7 @@ namespace SalesManagement_SysDev
                 IsBusy = false;
                 searchPanel.IsEnabled = true;
                 gridOrders.IsEnabled = _initialized;
-                btnDisplay.IsEnabled = _initialized;
+                RefreshButtons();
             }
         }
 
@@ -78,7 +72,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 using var db = new SalesManagementContext();
-                await CheckPermissionAsync(db);
+                await OrderView.CheckPermissionAsync(db, _loginEmployeeId);
                 await InitializeAsync(db);
                 await LoadRowsAsync(db);
             });
@@ -99,19 +93,12 @@ namespace SalesManagement_SysDev
                 DateTime endExclusive = to.Value.Date.AddDays(1);
                 query = query.Where(x => x.OrDate < endExclusive);
             }
-            gridOrders.ItemsSource = await query.OrderByDescending(x => x.OrId)
-                .Select(x => new OrderView.OrderRow
-                {
-                    Id = x.OrId,
-                    Date = x.OrDate,
-                    Client = x.Cl.ClName,
-                    Office = x.So.SoName,
-                    Employee = x.Em.EmName,
-                    EmployeeId = x.EmId,
-                    Charge = x.ClCharge ?? "",
-                    StateFlag = x.OrStateFlag,
-                    Total = x.TOrderDetails.Sum(d => (decimal?)d.OrTotalPrice) ?? 0m
-                }).ToListAsync();
+            var rows = await OrderView.ProjectOrders(query).ToListAsync();
+            gridOrders.ItemsSource = rows;
+            gridOrders.SelectedIndex = rows.Count > 0 ? 0 : -1;
+            if (rows.Count > 0)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FocusSelectedOrder));
+
             txtMessage.Text = $"{gridOrders.Items.Count}件が見つかりました。受注を選択して表示できます。";
         }
 
@@ -133,7 +120,7 @@ namespace SalesManagement_SysDev
                 int? office = cmbSearchOffice.SelectedValue is int soId ? soId : null;
                 int? state = cmbSearchState.SelectedIndex > 0 ? cmbSearchState.SelectedIndex - 1 : null;
                 using var db = new SalesManagementContext();
-                await CheckPermissionAsync(db);
+                await OrderView.CheckPermissionAsync(db, _loginEmployeeId);
                 await InitializeAsync(db);
                 await LoadRowsAsync(db, prefix, client, office, state, from, to);
             });
@@ -144,7 +131,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 using var db = new SalesManagementContext();
-                await CheckPermissionAsync(db);
+                await OrderView.CheckPermissionAsync(db, _loginEmployeeId);
                 await InitializeAsync(db);
                 txtSearchId.Clear();
                 cmbSearchClient.SelectedIndex = -1;
@@ -155,6 +142,31 @@ namespace SalesManagement_SysDev
                 await LoadRowsAsync(db);
             });
         }
+
+        private void FocusSelectedOrder()
+        {
+            if (!IsLoaded || IsBusy ||
+                gridOrders.SelectedItem is not OrderView.OrderRow row ||
+                gridOrders.Columns.Count == 0)
+                return;
+
+            var column = gridOrders.Columns[0];
+            gridOrders.ScrollIntoView(row, column);
+            gridOrders.UpdateLayout();
+            gridOrders.CurrentCell = new DataGridCellInfo(row, column);
+
+            DependencyObject? element = column.GetCellContent(row);
+            while (element != null && element is not DataGridCell)
+                element = VisualTreeHelper.GetParent(element);
+
+            if (element is DataGridCell cell)
+                Keyboard.Focus(cell);
+        }
+
+        private void RefreshButtons() =>
+            btnDisplay.IsEnabled = _initialized && !IsBusy && gridOrders.SelectedItem is OrderView.OrderRow;
+
+        private void Orders_SelectionChanged(object sender, SelectionChangedEventArgs e) => RefreshButtons();
 
         private async Task DisplaySelectedAsync()
         {
@@ -169,7 +181,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 using var db = new SalesManagementContext();
-                await CheckPermissionAsync(db);
+                await OrderView.CheckPermissionAsync(db, _loginEmployeeId);
                 if (!await handler(row.Id))
                     txtMessage.Text = "受注を表示できませんでした。対象の受注と接続を確認してください。";
             });

@@ -98,10 +98,12 @@ namespace SalesManagement_SysDev
         {
             var rows = await SyukkoView.ReadRowsAsync(db, _loginEmployeeId, filter);
             gridSyukkos.ItemsSource = rows;
-            gridSyukkos.SelectedItem = rows.FirstOrDefault();
+            gridSyukkos.SelectedIndex = rows.Count > 0 ? 0 : -1;
+            if (rows.Count > 0)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(FocusSelectedResult));
             txtMessage.Text = rows.Count == 0
-                ? "条件に一致する出庫は0件です。「一覧表示」で全件を確認できます。" + SyukkoView.ConnectionLabel()
-                : $"{rows.Count}件の出庫が見つかりました。対象を選択して「選択した出庫を表示」を押してください。";
+                ? "条件に一致する出庫は0件です。「全件表示」で全件を確認できます。" + SyukkoView.ConnectionLabel()
+                : $"{rows.Count}件の出庫が見つかりました。対象を選択して「選択した出庫を開く」を押してください。";
         }
 
         private static DateTime? ReadDate(DatePicker picker, string label)
@@ -173,7 +175,7 @@ namespace SalesManagement_SysDev
             await RunAsync(async () =>
             {
                 if (!await handler(row.Id))
-                    txtMessage.Text = "出庫を表示できませんでした。「一覧表示」で検索結果を更新してください。";
+                    txtMessage.Text = "出庫を表示できませんでした。「全件表示」で検索結果を更新してください。";
             });
         }
 
@@ -182,5 +184,24 @@ namespace SalesManagement_SysDev
             public int? Id { get; set; }
             public string Name { get; set; } = "";
         }
+        private void FocusSelectedResult()
+        {
+            if (!IsLoaded || IsBusy || gridSyukkos.SelectedItem is not object selectedRow ||
+                gridSyukkos.Columns.Count == 0)
+                return;
+
+            var column = gridSyukkos.Columns[0];
+            gridSyukkos.ScrollIntoView(selectedRow, column);
+            gridSyukkos.UpdateLayout();
+            gridSyukkos.CurrentCell = new DataGridCellInfo(selectedRow, column);
+
+            DependencyObject? cellContent = column.GetCellContent(selectedRow);
+            while (cellContent != null && cellContent is not DataGridCell)
+                cellContent = System.Windows.Media.VisualTreeHelper.GetParent(cellContent);
+
+            if (cellContent is DataGridCell cell)
+                Keyboard.Focus(cell);
+        }
+
     }
 }

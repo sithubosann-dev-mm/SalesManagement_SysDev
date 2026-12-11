@@ -1,7 +1,6 @@
-﻿using System;
+using System;
 using System.Data;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
@@ -13,7 +12,7 @@ namespace SalesManagement_SysDev
     public partial class SaleView : UserControl
     {
         private readonly int _loginEmployeeId;
-        private bool _initialized, _changingSelection;
+        private bool _changingSelection;
         public event EventHandler? SearchRequested;
         public bool IsBusy { get; private set; }
         public string DisplayLoadError { get; private set; } = "";
@@ -50,27 +49,6 @@ namespace SalesManagement_SysDev
             finally { IsBusy = false; mainPanel.IsEnabled = true; UpdateActions(); }
         }
 
-        private async void View_Loaded(object sender, RoutedEventArgs e)
-        {
-            if (_initialized || DesignerProperties.GetIsInDesignMode(this)) return;
-            await ReloadAsync();
-        }
-
-        private async Task ReloadAsync()
-        {
-            int? selectedId = (gridSales.SelectedItem as SaleRow)?.Id;
-            await RunAsync(async () =>
-            {
-                using var db = new SalesManagementContext();
-                var rows = await ReadRowsAsync(db, _loginEmployeeId, new SaleFilter());
-                BindRows(rows, selectedId);
-                _initialized = true;
-                txtMessage.Text = rows.Count == 0
-                    ? "表示対象の売上は0件です。出荷管理で出荷確定が完了しているか確認してください。" + ConnectionLabel()
-                    : $"{rows.Count}件の売上をDBから取得しました。出荷確定で作成された売上と商品明細を確認できます。";
-            });
-        }
-
         public async Task<bool> OpenSaleAsync(int id)
         {
             return await RunAsync(async () =>
@@ -80,8 +58,7 @@ namespace SalesManagement_SysDev
                 if (rows.Count == 0)
                     throw new InvalidOperationException("対象の売上は存在しないか、非表示になっています。検索結果を更新してください。");
                 BindRows(rows, id);
-                _initialized = true;
-                txtMessage.Text = $"売上ID：{id} をDBから再取得しました。「一覧表示」で全件に戻れます。";
+                txtMessage.Text = $"売上ID：{id} をDBから再取得しました。";
             });
         }
 
@@ -117,7 +94,12 @@ namespace SalesManagement_SysDev
 
         private void Sales_SelectionChanged(object sender, SelectionChangedEventArgs e)
         { if (!_changingSelection) UpdateDetails(); }
-        private async void List_Click(object sender, RoutedEventArgs e) => await ReloadAsync();
+        private void Clear_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy) return;
+            BindRows(new List<SaleRow>(), null);
+            txtMessage.Text = "売上検索で表示する伝票を選択してください。";
+        }
         private void ShowSearch_Click(object sender, RoutedEventArgs e)
         { if (!IsBusy) SearchRequested?.Invoke(this, EventArgs.Empty); }
 
@@ -144,31 +126,20 @@ namespace SalesManagement_SysDev
                     using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
                     var sale = await db.TSales.SingleOrDefaultAsync(x => x.SaId == id);
                     if (sale == null || sale.SaFlag != 0)
-                        throw new InvalidOperationException("対象は更新済みです。一覧を更新してください。");
+                        throw new InvalidOperationException("対象は更新済みです。売上検索から開き直してください。");
                     sale.SaFlag = 1;
                     sale.SaHidden = reason;
                     await db.SaveChangesAsync();
                     await tx.CommitAsync();
                 }
-                await RefreshAfterSaveAsync(null, $"売上ID：{id} を非表示にしました。");
+                RefreshAfterSave($"売上ID：{id} を非表示にしました。");
             });
         }
 
-        private async Task RefreshAfterSaveAsync(int? selectedId, string success)
+        private void RefreshAfterSave(string success)
         {
-          
-            gridSales.ItemsSource = null;
-            UpdateDetails();
-            try
-            {
-                using var db = new SalesManagementContext();
-                BindRows(await ReadRowsAsync(db, _loginEmployeeId, new SaleFilter()), selectedId);
-                txtMessage.Text = success;
-            }
-            catch (Exception ex)
-            {
-                txtMessage.Text = success + "\n保存は完了しています。一覧の再表示に失敗しました。「一覧表示」で更新してください。\n" + ReadError(ex);
-            }
+            BindRows(new List<SaleRow>(), null);
+            txtMessage.Text = success;
         }
 
         internal static async Task CheckPermissionAsync(SalesManagementContext db, int loginId)

@@ -40,13 +40,23 @@ namespace SalesManagement_SysDev
                 if (all) { txtSearchStockId.Clear(); txtSearchProductId.Clear(); txtSearchName.Clear(); txtMin.Clear(); txtMax.Clear(); }
                 var filter = new SimpleStockFilter
                 {
-                    StockIdPrefix = txtSearchStockId.Text.Trim(), ProductIdPrefix = txtSearchProductId.Text.Trim(), ProductName = txtSearchName.Text.Trim(),
+                    StockIdPrefix = txtSearchStockId.Text.Trim(),
+                    ProductIdPrefix = txtSearchProductId.Text.Trim(),
+                    ProductName = txtSearchName.Text.Trim(),
                     MinQuantity = string.IsNullOrWhiteSpace(txtMin.Text) ? null : SimpleStockFilter.ReadQuantity(txtMin.Text, "在庫数の下限"),
                     MaxQuantity = string.IsNullOrWhiteSpace(txtMax.Text) ? null : SimpleStockFilter.ReadQuantity(txtMax.Text, "在庫数の上限")
                 };
                 var rows = await _data.GetRowsAsync(_employeeId, filter);
-                gridStocks.ItemsSource = rows; _initialized = true;
-                txtMessage.Text = $"{rows.Count}件が見つかりました。選択して在庫管理で開けます。";
+                gridStocks.ItemsSource = rows;
+                _initialized = true;
+                gridStocks.SelectedIndex = rows.Count > 0 ? 0 : -1;
+                txtMessage.Text = rows.Count == 0
+                    ? "該当する在庫が見つかりませんでした。"
+                    : $"{rows.Count}件が見つかりました。「選択した在庫を編集」を押すと在庫管理で開きます。";
+
+                if (rows.Count > 0)
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                        new Action(FocusSelectedStock));
             });
         }
         private async void View_Loaded(object sender, RoutedEventArgs e) { if (!_initialized) await SearchAsync(true); }
@@ -65,10 +75,24 @@ namespace SalesManagement_SysDev
             });
         }
         private async void Edit_Click(object sender, RoutedEventArgs e) => await EditAsync();
-        private async void Stocks_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        private void FocusSelectedStock()
         {
-            if (e.OriginalSource is not DependencyObject origin || ItemsControl.ContainerFromElement(gridStocks, origin) is not DataGridRow row) return;
-            gridStocks.SelectedItem = row.Item; await EditAsync();
+            if (!IsLoaded || IsBusy ||
+                gridStocks.SelectedItem is not SimpleStockRow row ||
+                gridStocks.Columns.Count == 0)
+                return;
+
+            var column = gridStocks.Columns[0];
+            gridStocks.ScrollIntoView(row, column);
+            gridStocks.UpdateLayout();
+            gridStocks.CurrentCell = new DataGridCellInfo(row, column);
+
+            DependencyObject? element = column.GetCellContent(row);
+            while (element != null && element is not DataGridCell)
+                element = System.Windows.Media.VisualTreeHelper.GetParent(element);
+
+            if (element is DataGridCell cell)
+                Keyboard.Focus(cell);
         }
     }
 }
