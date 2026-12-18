@@ -245,6 +245,8 @@
                             <TextBlock Text="* は必須項目です。初期パスワードは登録時のみ入力します。"
                                            TextWrapping="Wrap" Foreground="#718894" FontSize="12" Margin="0,18,12,0"/>
                         </UniformGrid>
+                        <TextBlock Text="非表示理由（非表示時のみ必須）" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="txtHideReason" MaxLength="1000" Margin="0,0,0,8" AutomationProperties.Name="非表示理由"/>
                         <WrapPanel>
                             <Button x:Name="btnRegister" Content="登録" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Register_Click"/>
                             <Button x:Name="btnUpdate" Content="更新" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Update_Click"/>

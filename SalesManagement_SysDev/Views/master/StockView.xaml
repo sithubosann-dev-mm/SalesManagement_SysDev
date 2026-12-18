@@ -239,6 +239,8 @@
                                 <TextBox x:Name="txtQuantity" MaxLength="10"/>
                             </StackPanel>
                         </UniformGrid>
+                        <TextBlock Text="非表示理由（非表示時のみ必須）" Style="{StaticResource FieldLabelStyle}"/>
+                        <TextBox x:Name="txtHideReason" MaxLength="1000" Margin="0,0,0,8" AutomationProperties.Name="非表示理由"/>
                         <WrapPanel>
                             <Button x:Name="btnUpdate" Content="更新" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Update_Click"/>
                             <Button x:Name="btnHide" Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Hide_Click"/>

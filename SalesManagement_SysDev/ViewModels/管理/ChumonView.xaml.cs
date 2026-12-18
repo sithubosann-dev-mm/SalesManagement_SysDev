@@ -79,6 +79,8 @@ namespace SalesManagement_SysDev
         private void UpdateDetails()
         {
             btnConfirm.IsEnabled = (gridChumons.SelectedItem as ChumonRow)?.RawState == 0;
+            btnHide.IsEnabled = txtHideReason.IsEnabled = btnConfirm.IsEnabled;
+            txtHideReason.Clear();
             if (gridChumons.SelectedItem is ChumonRow row)
             {
                 gridDetails.ItemsSource = row.Details;
@@ -103,6 +105,36 @@ namespace SalesManagement_SysDev
         }
         private void ShowSearch_Click(object sender, RoutedEventArgs e)
         { if (!IsBusy) SearchRequested?.Invoke(this, EventArgs.Empty); }
+
+        private async void Hide_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy || gridChumons.SelectedItem is not ChumonRow row || row.RawState != 0) return;
+            string reason = txtHideReason.Text.Trim();
+            if (reason.Length == 0)
+            { txtMessage.Text = "非表示理由を入力してください。"; txtHideReason.Focus(); return; }
+            if (MessageBox.Show($"注文ID：{row.Id} を非表示にしますか？\n在庫数は変更しません。\n理由：{reason}",
+                "非表示の確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            await RunAsync(async () =>
+            {
+                using var db = new SalesManagementContext();
+                using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                await CheckPermissionAsync(db, _loginEmployeeId);
+                var order = await db.TChumons.Include(x => x.TChumonDetails).AsSingleQuery()
+                    .SingleOrDefaultAsync(x => x.ChId == row.Id && x.ChFlag == 0 && x.ChStateFlag == 0);
+                if (order == null || ChumonStamp(order) != row.Stamp)
+                    throw new InvalidOperationException("対象が変更されました。注文検索から開き直してください。");
+                if (await db.TSyukkos.AnyAsync(x => x.OrId == order.OrId))
+                    throw new InvalidOperationException("既に出庫伝票が存在するため、非表示にできません。");
+
+                order.ChFlag = 2;
+                order.ChHidden = reason;
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                BindRows(new List<ChumonRow>(), null);
+                txtMessage.Text = $"注文ID：{row.Id} を非表示にしました。";
+            }, "注文を非表示にしています…");
+        }
 
         private async void Confirm_Click(object sender, RoutedEventArgs e)
         {

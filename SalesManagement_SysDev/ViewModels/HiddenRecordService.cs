@@ -32,7 +32,7 @@ namespace SalesManagement_SysDev
                 (db, id) => db.TStocks.AsNoTracking()
                     .Where(row => row.StFlag == 2 && (!id.HasValue || row.StId == id))
                     .OrderByDescending(row => row.StId)
-                    .Select(row => new HiddenRecord("在庫管理", row.StId, row.Pr.PrName, null))),
+                    .Select(row => new HiddenRecord("在庫管理", row.StId, row.Pr.PrName, row.StHidden))),
             new("社員管理", typeof(MEmployee), nameof(MEmployee.EmFlag), 2,
                 (db, id) => db.MEmployees.AsNoTracking()
                     .Where(row => row.EmFlag == 2 && (!id.HasValue || row.EmId == id))

@@ -13,5 +13,7 @@ public partial class TStock
 
     public int StFlag { get; set; }
 
+    public string? StHidden { get; set; }
+
     public virtual MProduct Pr { get; set; } = null!;
 }

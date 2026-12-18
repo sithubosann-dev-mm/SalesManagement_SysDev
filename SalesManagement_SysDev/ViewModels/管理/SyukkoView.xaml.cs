@@ -76,6 +76,7 @@ namespace SalesManagement_SysDev
 
         private void UpdateDetails()
         {
+            txtHideReason.Clear();
             UpdateActions();
             if (gridSyukkos.SelectedItem is SyukkoRow row)
             {
@@ -106,6 +107,39 @@ namespace SalesManagement_SysDev
         {
             if (btnConfirm != null)
                 btnConfirm.IsEnabled = !IsBusy && gridSyukkos.SelectedItem is SyukkoRow row && row.RawState == 0;
+            if (btnHide != null && txtHideReason != null)
+                btnHide.IsEnabled = txtHideReason.IsEnabled = btnConfirm?.IsEnabled == true;
+        }
+
+        private async void Hide_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsBusy || gridSyukkos.SelectedItem is not SyukkoRow row || row.RawState != 0) return;
+            string reason = txtHideReason.Text.Trim();
+            if (reason.Length == 0)
+            { txtMessage.Text = "非表示理由を入力してください。"; txtHideReason.Focus(); return; }
+            if (MessageBox.Show($"出庫ID：{row.Id} を非表示にしますか？\n在庫数は変更しません。\n理由：{reason}",
+                "非表示の確認", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            await RunAsync(async () =>
+            {
+                using var db = new SalesManagementContext();
+                using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+                await CheckPermissionAsync(db, _loginEmployeeId);
+                var syukko = await db.TSyukkos.SingleOrDefaultAsync(x =>
+                    x.SyId == row.Id && x.SyFlag == 0 && x.SyStateFlag == 0);
+                if (syukko == null)
+                    throw new InvalidOperationException("対象が変更されました。出庫検索から開き直してください。");
+                if (await db.TArrivals.AnyAsync(x => x.OrId == syukko.OrId) ||
+                    await db.TShipments.AnyAsync(x => x.OrId == syukko.OrId))
+                    throw new InvalidOperationException("既に入荷または出荷伝票が存在するため、非表示にできません。");
+
+                syukko.SyFlag = 2;
+                syukko.SyHidden = reason;
+                await db.SaveChangesAsync();
+                await tx.CommitAsync();
+                BindRows(new List<SyukkoRow>(), null);
+                txtMessage.Text = $"出庫ID：{row.Id} を非表示にしました。";
+            });
         }
 
         private async void Confirm_Click(object sender, RoutedEventArgs e)

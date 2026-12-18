@@ -258,6 +258,7 @@ namespace SalesManagement_SysDev
 
             txtId.Clear();
             txtName.Clear();
+            txtHideReason.Clear();
             txtPhone.Clear();
 
             cmbOffice.SelectedIndex = -1;
@@ -312,6 +313,7 @@ namespace SalesManagement_SysDev
         {
             CancelPending();
             _selectedId = row.Id;
+            txtHideReason.Clear();
 
             txtId.Text = row.Id.ToString();
             txtId.IsReadOnly = true;
@@ -397,6 +399,7 @@ namespace SalesManagement_SysDev
             btnRegister.IsEnabled = ready && !_selectedId.HasValue;
             btnUpdate.IsEnabled = btnHide.IsEnabled = btnDelete.IsEnabled =
                 ready && _selectedId.HasValue;
+            txtHideReason.IsEnabled = ready && _selectedId.HasValue && _selectedId != _loginEmployeeId;
             btnClear.IsEnabled = ready;
             btnConfirm.IsEnabled = ready && _pending != PendingAction.None;
         }
@@ -468,6 +471,13 @@ namespace SalesManagement_SysDev
         private async void Confirm_Click(object sender, RoutedEventArgs e)
         {
             if (IsBusy || _pending == PendingAction.None) return;
+            string reason = txtHideReason.Text.Trim();
+            if (_pending == PendingAction.Hide && reason.Length == 0)
+            {
+                txtMessage.Text = "非表示理由を入力してください。";
+                txtHideReason.Focus();
+                return;
+            }
 
             await RunAsync(async () =>
             {
@@ -518,7 +528,7 @@ namespace SalesManagement_SysDev
                 {
                     PendingAction.Register => $"社員ID：{employee.EmId}　{employee.EmName} を登録しますか？",
                     PendingAction.Update => $"社員ID：{employee.EmId} の情報を更新しますか？",
-                    PendingAction.Hide => $"{employee.EmName} を非表示にしますか？DBのレコードは残ります。",
+                    PendingAction.Hide => $"{employee.EmName} を非表示にしますか？\n理由：{reason}",
                     PendingAction.Delete => $"{employee.EmName} をDBから完全に削除しますか？この操作は元に戻せません。",
                     _ => ""
                 };
@@ -541,6 +551,7 @@ namespace SalesManagement_SysDev
                         break;
                     case PendingAction.Hide:
                         employee.EmFlag = 2;
+                        employee.EmHidden = reason;
                         break;
                     case PendingAction.Delete:
                         db.MEmployees.Remove(employee);

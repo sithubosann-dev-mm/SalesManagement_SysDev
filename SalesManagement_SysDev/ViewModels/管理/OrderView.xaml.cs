@@ -114,6 +114,7 @@ namespace SalesManagement_SysDev
             btnRegister.IsEnabled = editable && !_editingId.HasValue;
             btnUpdate.IsEnabled = editable && _editingId.HasValue;
             btnHide.IsEnabled = ready && _editingId.HasValue;
+            txtHideReason.IsEnabled = btnHide.IsEnabled;
             btnClear.IsEnabled = ready;
             btnApply.IsEnabled = ready && _pending != PendingAction.None;
             btnConfirmOrder.IsEnabled = ready && _canEdit && !_dirty && _pending == PendingAction.None;
@@ -280,6 +281,7 @@ namespace SalesManagement_SysDev
             cmbClient.SelectedIndex = -1;
             cmbProduct.SelectedIndex = -1;
             txtCharge.Clear();
+            txtHideReason.Clear();
             txtQuantity.Text = "1";
             dpOrderDate.SelectedDate = DateTime.Today;
             _dirty = false;
@@ -558,6 +560,7 @@ namespace SalesManagement_SysDev
 
             ResetDraft();
             _editingId = order.OrId;
+            txtHideReason.Clear();
             _canEdit = canEdit;
             _editStamp = Stamp(order, lines);
             txtMode.Text = canEdit ? "受注編集（未確定）" : "受注照会";
@@ -588,7 +591,14 @@ namespace SalesManagement_SysDev
         private Task HideAsync()
         {
             if (_editingId is not int id) return Task.CompletedTask;
-            if (MessageBox.Show($"受注ID：{id} を非表示にしますか？", "確認",
+            string reason = txtHideReason.Text.Trim();
+            if (reason.Length == 0)
+            {
+                txtMessage.Text = "非表示理由を入力してください。";
+                txtHideReason.Focus();
+                return Task.CompletedTask;
+            }
+            if (MessageBox.Show($"受注ID：{id} を非表示にしますか？\n理由：{reason}", "非表示の確認",
                 MessageBoxButton.YesNo) != MessageBoxResult.Yes) return Task.CompletedTask;
 
             return RunAsync(async () =>
@@ -599,6 +609,7 @@ namespace SalesManagement_SysDev
                 var order = await db.TOrders.SingleOrDefaultAsync(x => x.OrId == id && x.OrFlag == 0)
                     ?? throw new InvalidOperationException("対象の受注が見つかりません。");
                 order.OrFlag = 2;
+                order.OrHidden = reason;
                 await db.SaveChangesAsync();
                 await tx.CommitAsync();
                 _registeredOrderIds.Remove(id);

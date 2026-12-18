@@ -251,7 +251,9 @@
                     </DataGrid.Columns>
                 </DataGrid>
                 <StackPanel Grid.Row="2">
-                    <WrapPanel>
+                     <TextBlock Text="非表示理由（非表示時のみ必須）" Margin="0,0,0,4"/>
+                     <TextBox x:Name="txtHideReason" MaxLength="1000" Margin="0,0,0,8" AutomationProperties.Name="非表示理由"/>
+                     <WrapPanel>
                         <Button x:Name="btnRegister" Content="登録" Style="{StaticResource OutlineButtonStyle}" Click="Register_Click" Margin="0,0,8,4"/>
                         <Button x:Name="btnUpdate" Content="更新" Style="{StaticResource OutlineButtonStyle}" Click="Update_Click" Margin="0,0,8,4"/>
                         <Button x:Name="btnHide" Content="非表示" Style="{StaticResource OutlineButtonStyle}" Click="Hide_Click" Margin="0,0,8,4"/>

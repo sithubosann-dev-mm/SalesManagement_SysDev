@@ -240,7 +240,9 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <WrapPanel Margin="0,0,0,4">
-                        <Button Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" IsEnabled="False" ToolTip="この処理は準備中です。今回の接続範囲は注文の表示・検索です。" ToolTipService.ShowOnDisabled="True"/>
+                         <TextBlock Text="非表示理由" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                         <TextBox x:Name="txtHideReason" Width="200" MaxLength="200" AutomationProperties.Name="非表示理由" Margin="0,0,10,6" IsEnabled="False"/>
+                         <Button x:Name="btnHide" Content="非表示" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" Click="Hide_Click" IsEnabled="False"/>
                         <Button x:Name="btnConfirm" Content="出庫管理へ" Click="Confirm_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6" IsEnabled="False"/>
                         <Button Content="クリア" Click="Clear_Click" Style="{StaticResource OutlineButtonStyle}" Margin="0,0,10,6"/>
                     </WrapPanel>

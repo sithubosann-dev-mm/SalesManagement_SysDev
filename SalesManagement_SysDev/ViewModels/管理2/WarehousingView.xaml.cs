@@ -62,7 +62,9 @@ namespace SalesManagement_SysDev
             bool idle = !IsBusy;
             btnSearch.IsEnabled = idle;
             btnClear.IsEnabled = idle;
-            btnHide.IsEnabled = false;
+            btnHide.IsEnabled = txtReason.IsEnabled = _initialized && idle && _selected != null &&
+                ReferenceEquals(gridData.SelectedItem, _selected) &&
+                txtId.Text.Trim() == _selected.WaID.ToString();
             cmbMaker.IsEnabled = cmbEmployee.IsEnabled = dpFrom.IsEnabled = false;
             cmbState.IsEnabled = false;
             btnConfirm.IsEnabled = _initialized && idle && _selected != null &&

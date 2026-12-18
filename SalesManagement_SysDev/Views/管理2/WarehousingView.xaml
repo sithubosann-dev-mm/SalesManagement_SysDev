@@ -231,11 +231,11 @@
                     </StackPanel>
                     <StackPanel Margin="0,0,14,12">
                         <TextBlock Text="非表示理由" Style="{StaticResource FieldLabelStyle}"/>
-                        <TextBox x:Name="txtReason" MaxLength="1000" VerticalContentAlignment="Center" IsReadOnly="True" ToolTip="非表示機能は調整中です。" AutomationProperties.Name="非表示理由"/>
+                        <TextBox x:Name="txtReason" MaxLength="1000" VerticalContentAlignment="Center" IsEnabled="False" AutomationProperties.Name="非表示理由"/>
                     </StackPanel>
                 </UniformGrid>
                 <WrapPanel Margin="0,4,0,0">
-                    <Button x:Name="btnHide" Margin="0,0,10,6" Style="{StaticResource OutlineButtonStyle}" Content="非表示" Click="Hide_Click" IsEnabled="False" ToolTip="非表示機能は調整中です。" ToolTipService.ShowOnDisabled="True"/>
+                    <Button x:Name="btnHide" Margin="0,0,10,6" Style="{StaticResource OutlineButtonStyle}" Content="非表示" Click="Hide_Click" IsEnabled="False"/>
                     <Button x:Name="btnClear" Margin="0,0,10,6" Style="{StaticResource OutlineButtonStyle}" Content="クリア" Click="Clear_Click"/>
                     <Button x:Name="btnConfirm" Margin="0,0,10,6" Style="{StaticResource EmployeeButtonStyle}" Content="棚入確定" Click="Confirm_Click" IsEnabled="False" ToolTip="未棚入の伝票を選択してください。" ToolTipService.ShowOnDisabled="True"/>
                 </WrapPanel>

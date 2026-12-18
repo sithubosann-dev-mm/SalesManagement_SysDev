@@ -533,6 +533,8 @@ public partial class SalesManagementContext : DbContext
 
             entity.ToTable("T_Stock");
 
+            entity.Property(e => e.StHidden).HasMaxLength(1000);
+
             entity.Property(e => e.StId).HasColumnName("StID");
             entity.Property(e => e.PrId).HasColumnName("PrID");
 

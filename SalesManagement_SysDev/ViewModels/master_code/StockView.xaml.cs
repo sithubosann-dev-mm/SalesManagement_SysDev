@@ -49,6 +49,7 @@ namespace SalesManagement_SysDev
         private void RefreshButtons()
         {
             btnUpdate.IsEnabled = btnHide.IsEnabled = IsIdle && _snapshot != null;
+            txtHideReason.IsEnabled = btnHide.IsEnabled;
             btnClear.IsEnabled = btnOpenSearch.IsEnabled = IsIdle;
             btnConfirm.IsEnabled = IsIdle && _pending != SimpleStockAction.None;
         }
@@ -81,13 +82,14 @@ namespace SalesManagement_SysDev
         private void ResetForm()
         {
             _loading = true;
-            try { ClearPending(); _snapshot = null; SelectedStock = null; QuantityText = ""; _baseline = QuantityText; ShowSelection(); }
+            try { ClearPending(); _snapshot = null; SelectedStock = null; QuantityText = ""; txtHideReason.Clear(); _baseline = QuantityText; ShowSelection(); }
             finally { _loading = false; }
         }
         public bool CanLeave()
         {
             if (IsBusy) { _dialogs.Inform("処理が終わるまでお待ちください。"); return false; }
-            return !_initialized || QuantityText == _baseline && _pending == SimpleStockAction.None || _dialogs.Confirm("未保存の入力を破棄しますか？");
+            return !_initialized || QuantityText == _baseline && _pending == SimpleStockAction.None &&
+                string.IsNullOrWhiteSpace(txtHideReason.Text) || _dialogs.Confirm("未保存の入力を破棄しますか？");
         }
         public async Task InitializeAsync()
         {
@@ -106,6 +108,7 @@ namespace SalesManagement_SysDev
             try
             {
                 ClearPending(); _snapshot = snapshot; QuantityText = snapshot.Row.Quantity.ToString();
+                txtHideReason.Clear();
                 _baseline = QuantityText; ShowSelection();
                 Message = "更新後の在庫数を入力して「更新 → 確定」を押してください。";
             }
@@ -149,13 +152,16 @@ namespace SalesManagement_SysDev
             if (_snapshot == null || _pending == SimpleStockAction.None) return;
             if (_pendingStamp != QuantityText) { ClearPending(); Message = "入力が変更されました。操作を選び直してください。"; return; }
             var snapshot = _snapshot; var action = _pending;
+            string reason = txtHideReason.Text.Trim();
+            if (action == SimpleStockAction.Hide && reason.Length == 0)
+            { Message = "非表示理由を入力してください。"; txtHideReason.Focus(); return; }
             await RunAsync(async () =>
             {
                 string label = action == SimpleStockAction.Update ? "更新" : "非表示";
                 int quantity = action == SimpleStockAction.Update ? SimpleStockFilter.ReadQuantity(QuantityText) : snapshot.Row.Quantity;
                 string question = action == SimpleStockAction.Update
                     ? $"在庫ID：{snapshot.Row.Id}（{snapshot.Row.ProductName}）\n在庫数を {snapshot.Row.Quantity} → {quantity} に更新しますか？\n入出庫処理ではなく、在庫数を直接訂正します。"
-                    : $"在庫ID：{snapshot.Row.Id} を非表示にしますか？\n在庫管理フラグを0から2に変更します。在庫数は変更しません。\n入力中の在庫数は保存しません。";
+                    : $"在庫ID：{snapshot.Row.Id} を非表示にしますか？\n在庫数は変更しません。\n入力中の在庫数は保存しません。\n理由：{reason}";
                 if (!_dialogs.Confirm(question, label + "の確認")) { Message = label + "をキャンセルしました。"; return; }
                 if (action == SimpleStockAction.Update)
                 {
@@ -164,7 +170,7 @@ namespace SalesManagement_SysDev
                 }
                 else
                 {
-                    await _service.HideAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp);
+                    await _service.HideAsync(_employeeId, snapshot.Row.Id, snapshot.Stamp, reason);
                     _updatedStockIds.Remove(snapshot.Row.Id);
                 }
                 string success = $"在庫ID：{snapshot.Row.Id} を{label}しました。";
@@ -312,13 +318,17 @@ namespace SalesManagement_SysDev.ViewModels.master_code
             stock.StQuantity = quantity;
             await db.SaveChangesAsync(); await tx.CommitAsync();
         }
-        public async Task HideAsync(int employeeId, int stockId, string expectedStamp)
+        public async Task HideAsync(int employeeId, int stockId, string expectedStamp, string reason)
         {
+            reason = reason.Trim();
+            if (reason.Length == 0 || reason.Length > 1000)
+                throw new InvalidOperationException("非表示理由を1～1000文字で入力してください。");
             using var db = new SalesManagementContext();
             using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             await CheckPermissionAsync(db, employeeId);
             var stock = await GetForWriteAsync(db, stockId, expectedStamp);
             stock.StFlag = 2;
+            stock.StHidden = reason;
             await db.SaveChangesAsync(); await tx.CommitAsync();
         }
     }
